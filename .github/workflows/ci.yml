@@ -38,7 +38,7 @@ jobs:
           persist-credentials: false
       - uses: jdx/mise-action@6612f0ef07ed2a736cd1e00a94a065522dd41195 # v5.2.5
         with:
-          version: 2026.11.5 # renovate: datasource=github-releases depName=jdx/mise extractVersion=^v(?<version>.*)$
+          version: 2026.11.13 # renovate: datasource=github-releases depName=jdx/mise extractVersion=^v(?<version>.*)$
           install_args: shellcheck hadolint actionlint
       - name: Shell syntax and ShellCheck
         run: |
@@ -65,7 +65,7 @@ jobs:
         run: go vet ./...
       - uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
         with:
-          version: v2.14.0 # renovate: datasource=github-releases depName=golangci/golangci-lint
+          version: v2.15.0 # renovate: datasource=github-releases depName=golangci/golangci-lint
 
   web:
     # Also on demand, since e2e needs its build.
@@ -83,7 +83,7 @@ jobs:
           persist-credentials: false
       - uses: jdx/mise-action@6612f0ef07ed2a736cd1e00a94a065522dd41195 # v5.2.5
         with:
-          version: 2026.11.5 # renovate: datasource=github-releases depName=jdx/mise extractVersion=^v(?<version>.*)$
+          version: 2026.11.13 # renovate: datasource=github-releases depName=jdx/mise extractVersion=^v(?<version>.*)$
           install_args: node
       - name: Install
         run: corepack enable && pnpm install --frozen-lockfile
@@ -144,7 +144,7 @@ jobs:
           go-version-file: go.mod
       - uses: jdx/mise-action@6612f0ef07ed2a736cd1e00a94a065522dd41195 # v5.2.5
         with:
-          version: 2026.11.5 # renovate: datasource=github-releases depName=jdx/mise extractVersion=^v(?<version>.*)$
+          version: 2026.11.13 # renovate: datasource=github-releases depName=jdx/mise extractVersion=^v(?<version>.*)$
           install_args: node
       - name: Install
         run: corepack enable && pnpm install --frozen-lockfile && pnpm exec playwright install --with-deps chromium

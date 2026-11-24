@@ -2,7 +2,7 @@ module github.com/berth-ai/berth
 
 go 1.27
 
-toolchain go1.27.3
+toolchain go1.27.4
 
 // web/node_modules holds npm packages, some of which ship stray .go files.
 ignore ./web/node_modules

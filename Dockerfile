@@ -1,11 +1,11 @@
 # syntax=docker/dockerfile:1.28
 
 # renovate: datasource=docker depName=ubuntu
-ARG UBUNTU_IMAGE=ubuntu:24.04@sha256:fe81560990fae86dc4743202b2cb4d3df98d0bcf949173cecef15ce1127ef852
+ARG UBUNTU_IMAGE=ubuntu:24.04@sha256:562111b88caa79c71391c0c4d3c2114a7d5c35915c20561fd893cb1e07929e6b
 # renovate: datasource=docker depName=golang
-ARG GO_IMAGE=golang:1.27.3-bookworm@sha256:dc0963f32053e4bc451d24d87e3892d42d01021b61f093e98eb95c0352bb84b0
+ARG GO_IMAGE=golang:1.27.4-bookworm@sha256:4fa7c968ba93f1635670522dbb01a2c78150443e1385746924566079f36570ea
 # renovate: datasource=docker depName=node
-ARG NODE_IMAGE=node:24.22.2-bookworm-slim@sha256:01d566e8d94d8c619591d78652babfccd3c6992a3dffa9ed5ab39e11cf6c70e9
+ARG NODE_IMAGE=node:24.22.3-bookworm-slim@sha256:dc26ae92c9fb15cf6b1d63e20f0944b2efe0f115b20e00be48fb23fceb061c54
 
 # --------------------------------------------------------------- web-build
 # The panel UI. Its output is architecture independent, so it builds once on
@@ -41,9 +41,9 @@ RUN CGO_ENABLED=0 GOOS=linux GOARCH=${TARGETARCH} go build -trimpath \
 FROM ${UBUNTU_IMAGE} AS tools
 ARG TARGETARCH
 # renovate: datasource=github-releases depName=jdx/mise extractVersion=^v(?<version>.*)$
-ARG MISE_VERSION=2026.11.5
-ARG MISE_SHA256_AMD64=7a5b051d6f17d335c502f8047a5175cf3103f347d91942771c60da4e302ebcb0
-ARG MISE_SHA256_ARM64=3cb907fc1d3f033afab40b4a8efca4fd71440bf91b63bfca3beb3302b0f3a6d5
+ARG MISE_VERSION=2026.11.13
+ARG MISE_SHA256_AMD64=9c8cc9e10886fe1b1ae2ff625f34905f3bd94e47ee5c9b0d3d597e6629d43d20
+ARG MISE_SHA256_ARM64=1d87e6bc2a069869d7f5fe4a6353429b83cd8cb9c12fea0782dae5f30b2a3683
 SHELL ["/bin/bash", "-euo", "pipefail", "-c"]
 RUN apt-get update \
  && apt-get install -y --no-install-recommends ca-certificates curl git xz-utils bzip2 unzip \
@@ -80,9 +80,9 @@ ARG TTYD_VERSION=1.7.7
 ARG TTYD_SHA256_AMD64=8a217c968aba172e0dbf3f34447218dc015bc4d5e59bf51db2f2cd12b7be4f55
 ARG TTYD_SHA256_ARM64=b38acadd89d1d396a0f5649aa52c539edbad07f4bc7348b27b4f4b7219dd4165
 # renovate: datasource=github-releases depName=coder/code-server extractVersion=^v(?<version>.*)$
-ARG CODE_SERVER_VERSION=4.145.2
-ARG CODE_SERVER_SHA256_AMD64=2f6db6c3e8b733dd6b3aeee83532e148b2bae2e392353ba85452d03572348962
-ARG CODE_SERVER_SHA256_ARM64=e867a34416e2da4a83496b09580001893e7a4e5bb58a0624c4fcd22819e7d53d
+ARG CODE_SERVER_VERSION=4.146.0
+ARG CODE_SERVER_SHA256_AMD64=cf7e82ca5fe1df664d43a43d900c3c9710f8f3403a5e8d0e18f6a12d10d7401b
+ARG CODE_SERVER_SHA256_ARM64=3df88f7f1feecce3583ab0109c5f6bf14f90ae3a44939b4257ccd9850ef37a6e
 # renovate: datasource=github-tags depName=tmux-plugins/tmux-resurrect
 ARG TMUX_RESURRECT_VERSION=v4.0.0
 ARG TMUX_RESURRECT_SHA256=f8559d86d81be769054d63b28a268229a09bc6cc311f0623656c3090ec781b76
@@ -99,9 +99,9 @@ ARG TEA_SHA256_ARM64=0e14a036322eeb1fc55e266acafeb8490e523ed99f9232034ae74861e23
 # so berth update can move Orca without a new image. The checksums are the
 # sha256 of orca-ide_<version>_<arch>.deb.
 # renovate: datasource=github-releases depName=stablyai/orca extractVersion=^v(?<version>.*)$
-ARG ORCA_VERSION=1.4.255
-ARG ORCA_SHA256_AMD64=6df53f4f6c919fd1f10dfe3511940934acc940a7754eb1b0e896d2c62e4add5a
-ARG ORCA_SHA256_ARM64=c04f3c3b5c8cf8442703be18ffee09f835be860dc87dd9061c1a6cc8aaac60f0
+ARG ORCA_VERSION=1.4.272
+ARG ORCA_SHA256_AMD64=1ad48841b67d25f754af2fa516351481709d2b4481c746086b334ca1ef069ce1
+ARG ORCA_SHA256_ARM64=39e97588e6307c50c084a6d527d3e26a46dc03303de2c56aee3b4c757a95fa72
 
 SHELL ["/bin/bash", "-euo", "pipefail", "-c"]
 ENV DEBIAN_FRONTEND=noninteractive TZ=UTC
@@ -129,7 +129,7 @@ RUN apt-get update \
 # when a release adds one, add it here.
 RUN apt-get update \
  && apt-get install -y --no-install-recommends \
-      libgtk-3-0t64 libnotify4 libnss3 libxss1 libxtst6 xdg-utils libatspi2.0-0t64 libuuid1 \
+      libgtk-3-0t64 libnotify4 dbus-bin libglib2.0-bin libnss3 libxss1 libxtst6 xdg-utils libatspi2.0-0t64 libuuid1 \
       libsecret-1-0 libasound2t64 libgbm1 python3 python3-gi gir1.2-atspi-2.0 at-spi2-core \
       xdotool xclip xvfb \
  && rm -rf /var/lib/apt/lists/*

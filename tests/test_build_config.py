@@ -415,7 +415,7 @@ class PresetsTest(unittest.TestCase):
             self.assertTrue(data["tools"], path.name)
             for tool, version in data["tools"].items():
                 self.assertIsInstance(version, str, f"{path.name}: {tool}")
-                self.assertRegex(version, r"^(?:[a-z]+-)?\d+\.\d+\.\d+(?:[+.][0-9A-Za-z.]+)?$", f"{path.name}: {tool}")
+                self.assertRegex(version, r"^(?:[a-z]+-)?\d+\.\d+\.\d+(?:[+.][0-9A-Za-z.+]+)?$", f"{path.name}: {tool}")
 
     def test_renovate_mise_manager_covers_presets(self):
         cfg = json.loads(read("renovate.json"))

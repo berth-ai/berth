@@ -3,12 +3,12 @@
   "private": true,
   "description": "Agent CLIs and MCP servers installed by berth update. Exact versions only.",
   "dependencies": {
-    "@anthropic-ai/claude-code": "2.1.321",
-    "@google/gemini-cli": "0.67.0",
-    "@openai/codex": "0.167.0",
-    "@playwright/mcp": "0.0.85",
-    "@upstash/context7-mcp": "4.6.0",
-    "opencode-ai": "1.19.5"
+    "@anthropic-ai/claude-code": "2.1.331",
+    "@google/gemini-cli": "0.71.1",
+    "@openai/codex": "0.172.0",
+    "@playwright/mcp": "0.0.86",
+    "@upstash/context7-mcp": "4.7.3",
+    "opencode-ai": "1.19.6"
   },
   "berth": {
     "@anthropic-ai/claude-code": { "kind": "agent", "name": "Claude Code", "keys": ["ANTHROPIC_API_KEY"] },
