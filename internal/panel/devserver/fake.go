@@ -750,7 +750,19 @@ func (f *fake) start(verb string, in map[string]any) (int, any) {
 	case "tools.remove":
 		args = []string{"/opt/mise/bin/mise", "unuse", "-g", str(in["tool"])}
 	case "preset.install":
-		args = []string{"/opt/mise/bin/mise", "install", str(in["preset"])}
+		presets := map[string][]string{"python": {"python@3.14.0", "uv@0.12.20"}, "go": {"go@1.27.1"}}
+		args = append([]string{"/opt/mise/bin/mise", "use", "-g"}, presets[str(in["preset"])]...)
+	case "update":
+		// As the broker shows it: berth's arguments, names last.
+		args = []string{"update", "--json"}
+		if in["image"] == true {
+			args = append(args, "--image")
+		}
+		if names, ok := in["names"].([]any); ok {
+			for _, n := range names {
+				args = append(args, str(n))
+			}
+		}
 	case "forge.login":
 		args = []string{"/usr/bin/" + str(in["forge"]), "auth", "login"}
 	case "agent.login":

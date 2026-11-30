@@ -24,6 +24,7 @@ import {
 } from "@/components/ui/table";
 import { count } from "@/lib/format";
 import { notify, type Tone } from "@/lib/notify";
+import { rowClick } from "@/lib/row-click";
 import { useTitle } from "@/lib/use-title";
 import { cn } from "@/lib/utils";
 import { applyAndNotify, BG } from "./apply-notify";
@@ -364,13 +365,7 @@ function SourceRow({
   return (
     <TableRow
       className="cursor-pointer"
-      onClick={(e) => {
-        // Clicks from the Update dialog's portal bubble here too.
-        const target = e.target as HTMLElement;
-        if (!e.currentTarget.contains(target) || target.closest("a, button")) return;
-        if (window.getSelection()?.toString()) return;
-        void navigate({ to: "/skills/$id", params: { id } });
-      }}
+      onClick={rowClick(() => void navigate({ to: "/skills/$id", params: { id } }))}
     >
       <TableCell data-label="">
         <div className="flex min-w-0 flex-col gap-0.5">

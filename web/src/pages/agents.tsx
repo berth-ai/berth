@@ -1,4 +1,4 @@
-import { Link } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import { ChevronRight } from "lucide-react";
 import { useState } from "react";
 import {
@@ -26,6 +26,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { errorText } from "@/lib/errors";
 import { tokens } from "@/lib/format";
 import { notify } from "@/lib/notify";
+import { rowClick } from "@/lib/row-click";
 import { useTitle } from "@/lib/use-title";
 import { AddAgentDialog } from "./agent-dialog";
 import {
@@ -133,8 +134,11 @@ function AgentCard({
     loginsFailed,
     usage?.error,
   );
+  const navigate = useNavigate();
   return (
     <PanelCard
+      className="cursor-pointer transition-colors hover:border-line-strong"
+      onClick={rowClick(() => void navigate({ to: "/agents/$id", params: { id: slug } }))}
       title={p.name}
       icon={<BrandIcon slug={p.icon} name={p.name} id={p.package} />}
       badge={

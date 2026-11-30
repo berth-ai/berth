@@ -23,6 +23,7 @@ import {
 import { errorText, fieldErrors } from "@/lib/errors";
 import { count } from "@/lib/format";
 import { notify } from "@/lib/notify";
+import { rowClick } from "@/lib/row-click";
 import { useTitle } from "@/lib/use-title";
 import { disabledAfter, keyBadge } from "./agents-logic";
 import { mcpWorkspacesPatch, trustNote } from "./attachments-logic";
@@ -204,7 +205,10 @@ function ServerRows({
 
   return (
     <>
-      <TableRow>
+      <TableRow
+        className={secrets.length ? "cursor-pointer" : undefined}
+        onClick={secrets.length ? rowClick(() => setOpen((o) => !o)) : undefined}
+      >
         <TableCell data-label="">
           <div className="flex min-w-0 items-start gap-2">
             <div className="flex min-w-0 flex-col gap-0.5">

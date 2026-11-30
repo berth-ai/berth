@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import type { MouseEventHandler, ReactNode } from "react";
 import { Card, CardContent, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
 
@@ -12,6 +12,7 @@ export function PanelCard({
   footer,
   failed,
   className,
+  onClick,
   children,
 }: {
   title?: string;
@@ -22,10 +23,12 @@ export function PanelCard({
   footer?: ReactNode;
   failed?: boolean;
   className?: string;
+  /** onClick makes the whole card a click target, as rowClick does for a row. */
+  onClick?: MouseEventHandler<HTMLDivElement>;
   children?: ReactNode;
 }) {
   return (
-    <Card className={cn("min-w-0 gap-0 py-0", failed && "border-bad", className)}>
+    <Card className={cn("min-w-0 gap-0 py-0", failed && "border-bad", className)} onClick={onClick}>
       {title ? (
         <CardHeader className="flex flex-wrap items-center gap-2 border-b px-4 py-3">
           {icon}

@@ -20,6 +20,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { count } from "@/lib/format";
+import { rowClick } from "@/lib/row-click";
 import { useTitle } from "@/lib/use-title";
 import { AddWorkspaceDialog } from "./workspace-dialog";
 import { gitSummary, launchAgents, workspaceRows } from "./workspaces-logic";
@@ -82,7 +83,7 @@ export function WorkspacesPage() {
               {rows.map(({ id, ws }) => {
                 const st = states.data?.workspaces[id];
                 return (
-                  <TableRow key={id}>
+                  <TableRow key={id} className="cursor-pointer" onClick={rowClick(() => open(id))}>
                     <TableCell>
                       <Link
                         to="/workspaces/$id"

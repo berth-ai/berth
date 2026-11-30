@@ -1,6 +1,14 @@
 import { describe, expect, it } from "vitest";
 import type { Job } from "./types";
-import { jobCommand, jobResultText, jobsInterval, jobTitle } from "./jobs";
+import {
+  jobCommand,
+  jobResultText,
+  jobsInterval,
+  jobTitle,
+  runningIn,
+  toolTargets,
+  updateTargets,
+} from "./jobs";
 
 const job = (over: Partial<Job>): Job => ({
   id: 1,
@@ -47,5 +55,43 @@ describe("jobs", () => {
     ).toBe("switch: no set");
     expect(jobResultText(job({ result: { error: { code: "x" } } }))).toBe("x");
     expect(jobResultText(job({ result: {} }))).toBeNull();
+  });
+
+  it("finds the running job of a group", () => {
+    const done = job({ id: 1, state: "succeeded" });
+    const live = job({ id: 2 });
+    expect(runningIn([done, live], "agents")).toBe(live);
+    expect(runningIn([done], "agents")).toBeUndefined();
+    expect(runningIn([live], "tools")).toBeUndefined();
+    expect(runningIn(undefined, "agents")).toBeUndefined();
+  });
+
+  it("names what an update job moves", () => {
+    expect(
+      updateTargets(job({ args: ["update", "--json", "@openai/codex@1.2.0", "orca@0.4.0"] })),
+    ).toEqual(["@openai/codex", "orca"]);
+    expect(updateTargets(job({ args: ["update", "--json", "--image", "orca"] }))).toEqual(["orca"]);
+    expect(updateTargets(job({ args: ["update", "--json"] }))).toBe("all");
+    expect(updateTargets(job({ verb: "rollback" }))).toEqual([]);
+    expect(updateTargets(undefined)).toEqual([]);
+  });
+
+  it("names the tools a tools job installs", () => {
+    const mise = "/opt/mise/bin/mise";
+    expect(
+      toolTargets(job({ verb: "tools.add", group: "tools", args: [mise, "use", "-g", "jq@1.7"] })),
+    ).toEqual(["jq"]);
+    expect(
+      toolTargets(
+        job({
+          verb: "preset.install",
+          group: "tools",
+          args: [mise, "use", "-g", "go@1", "node@22"],
+        }),
+      ),
+    ).toEqual(["go", "node"]);
+    expect(toolTargets(job({ verb: "tools.remove", args: [mise, "unuse", "-g", "jq"] }))).toEqual(
+      [],
+    );
   });
 });

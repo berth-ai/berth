@@ -11,6 +11,8 @@ describe("StatusBadge", () => {
     ["signed_out", "Signed out"],
     ["not_installed", "Not installed"],
     ["checking", "Checking"],
+    ["updating", "Updating"],
+    ["upgrading", "Upgrading"],
     ["something-new", "Unknown"],
   ])("shows %s as a word", (state, word) => {
     render(<StatusBadge state={state} />);

@@ -1,6 +1,7 @@
 import { Plus } from "lucide-react";
 import { useState } from "react";
-import { keys, queryClient, useTools, useToolVersions } from "@/api/queries";
+import { runningIn, toolTargets } from "@/api/jobs";
+import { keys, queryClient, useJobs, useTools, useToolVersions } from "@/api/queries";
 import { runJob } from "@/api/run-job";
 import type { Job, Preset, Tool } from "@/api/types";
 import { BusyButton } from "@/components/busy-button";
@@ -35,17 +36,25 @@ const TAB_LABELS: Record<ToolsTab, string> = {
   presets: "Presets",
 };
 
-function reload() {
-  void queryClient.invalidateQueries({ queryKey: keys.tools });
+function reload(): Promise<void> {
+  return queryClient.invalidateQueries({ queryKey: keys.tools });
 }
 
-function finish(job: Job | null, okText: string) {
-  if (!job) return;
-  notify(
-    job.state === "succeeded" ? okText : "The job failed; open Activity for its log.",
-    job.state === "succeeded" ? "ok" : "bad",
-  );
-  reload();
+/** finish reports a tools job and resolves once the list shows its outcome. */
+function finish(job: Job | null, okText: string): Promise<void> {
+  if (job)
+    notify(
+      job.state === "succeeded" ? okText : "The job failed; open Activity for its log.",
+      job.state === "succeeded" ? "ok" : "bad",
+    );
+  return reload();
+}
+
+/** useToolsJob is the running tools job: they run one at a time, so while
+ * one runs the other install buttons wait. It shows a job started before
+ * the page opened, too. */
+function useToolsJob() {
+  return runningIn(useJobs().data?.jobs, "tools");
 }
 
 // Tools: the base track (read-only), the user track, and presets, one tab each.
@@ -224,15 +233,24 @@ function YoursTab({ tools, onAdd }: { tools: Tool[]; onAdd: () => void }) {
 
 function UserToolRow({ t, onRemove }: { t: Tool; onRemove: () => void }) {
   const versions = useToolVersions(t.name);
-  const [busy, setBusy] = useState(false);
+  const live = useToolsJob();
+  const [pending, setPending] = useState(false);
   const target = upgradeTo(t.version, versions.data?.versions);
-  const state = versions.isPending ? "checking" : target ? "outdated" : "installed";
+  const upgrading = pending || toolTargets(live).includes(t.name);
+  const blocked = Boolean(live) && !upgrading;
+  const state = upgrading
+    ? "upgrading"
+    : versions.isPending
+      ? "checking"
+      : target
+        ? "outdated"
+        : "installed";
   const upgrade = async () => {
-    if (!target) return;
-    setBusy(true);
+    if (!target || upgrading) return;
+    setPending(true);
     const job = await runJob("tools.add", { tool: t.name, version: target });
-    setBusy(false);
-    finish(job, `${t.name} ${target} installed.`);
+    await finish(job, `${t.name} ${target} installed.`);
+    setPending(false);
   };
   return (
     <TableRow>
@@ -243,22 +261,24 @@ function UserToolRow({ t, onRemove }: { t: Tool; onRemove: () => void }) {
         <span className="font-mono text-xs">{t.version}</span>
       </TableCell>
       <TableCell data-label="Status">
-        <StatusBadge small state={state} detail={target} />
+        <StatusBadge small state={state} detail={upgrading ? null : target} />
       </TableCell>
       <TableCell>
         <div className="flex flex-wrap items-center justify-end gap-2 max-sm:justify-start">
-          {target ? (
+          {target || upgrading ? (
             <BusyButton
               variant="outline"
               size="sm"
-              busy={busy}
+              busy={upgrading}
               busyLabel="Upgrading…"
+              disabled={blocked}
+              title={blocked ? "Another tools job is running." : undefined}
               onClick={() => void upgrade()}
             >
               Upgrade
             </BusyButton>
           ) : null}
-          <Button variant="outline" size="sm" onClick={onRemove}>
+          <Button variant="outline" size="sm" disabled={upgrading || blocked} onClick={onRemove}>
             Remove
           </Button>
         </div>
@@ -300,13 +320,23 @@ function PresetsTab({ presets }: { presets: Preset[] }) {
 }
 
 function PresetRow({ preset }: { preset: Preset }) {
-  const [busy, setBusy] = useState(false);
-  const state = preset.state || "not_installed";
+  const live = useToolsJob();
+  const [pending, setPending] = useState(false);
+  const names = Object.keys(preset.tools);
+  const running = toolTargets(live);
+  const installing =
+    pending ||
+    (live?.verb === "preset.install" &&
+      names.length === running.length &&
+      names.every((n) => running.includes(n)));
+  const blocked = Boolean(live) && !installing;
+  const state = installing ? "installing" : preset.state || "not_installed";
   const install = async () => {
-    setBusy(true);
+    if (installing) return;
+    setPending(true);
     const job = await runJob("preset.install", { preset: preset.id });
-    setBusy(false);
-    finish(job, `${preset.name} installed.`);
+    await finish(job, `${preset.name} installed.`);
+    setPending(false);
   };
   return (
     <TableRow>
@@ -334,12 +364,14 @@ function PresetRow({ preset }: { preset: Preset }) {
         {state === "installed" ? null : (
           <BusyButton
             size="sm"
-            variant={state === "outdated" ? "outline" : "default"}
-            busy={busy}
-            busyLabel="Installing…"
+            variant={preset.state === "outdated" ? "outline" : "default"}
+            busy={installing}
+            busyLabel={preset.state === "outdated" ? "Updating…" : "Installing…"}
+            disabled={blocked}
+            title={blocked ? "Another tools job is running." : undefined}
             onClick={() => void install()}
           >
-            {state === "outdated" ? "Update" : "Install"}
+            {preset.state === "outdated" ? "Update" : "Install"}
           </BusyButton>
         )}
       </TableCell>
