@@ -1,4 +1,4 @@
-/* Berth panel tokens: the Harbor direction (web/DESIGN.md).
+/* Berth panel tokens: the Sage direction (web/DESIGN.md).
    Hex values appear only between the tokens markers; everything else in
    web/ uses these variables or the Tailwind utilities theme.css maps onto
    them. */
@@ -6,117 +6,131 @@
 /* tokens:start */
 :root {
   color-scheme: light;
-  --bg: #f5f7f9;
+  --bg: #fdfdfd;
   --surface: #ffffff;
-  --surface-sunken: #eef1f4;
-  --fg: #14191f;
-  --fg-secondary: #3e4852;
-  --fg-muted: #5a6672;
-  --line: #dce1e6;
-  --line-strong: #c3ccd4;
-  --line-control: #7d8b98;
-  --accent: #0b7285;
-  --accent-hover: #095e6e;
-  --accent-soft: #e3f1f3;
-  --accent-text: #0a6172;
-  --accent-fg: #ffffff;
-  --focus: #0b7285;
-  --ok: #17703f;
-  --ok-soft: #e5f3eb;
-  --warn: #975600;
-  --warn-soft: #fcf0dc;
-  --bad: #c4314b;
-  --bad-soft: #fbe9ec;
+  --surface-sunken: #f5f5f5;
+  --nav: #f5f8fb;
+  --fg: #000000;
+  --fg-secondary: #3b3d39;
+  --fg-muted: #686a66;
+  --line: #e7e7ee;
+  --line-strong: #d3d4d9;
+  --line-control: #8a8c87;
+  --accent: #afbea5;
+  --accent-hover: #9cad91;
+  --accent-soft: #e4eae1;
+  --accent-text: #495940;
+  --accent-fg: #000000;
+  --accent-strong: #495940;
+  --accent-strong-hover: #3a4733;
+  --accent-strong-fg: #ffffff;
+  --focus: #495940;
+  --ok: #1d7140;
+  --ok-soft: #e5f2e9;
+  --warn: #8a5300;
+  --warn-soft: #fbf0dc;
+  --bad: #b3191f;
+  --bad-soft: #fbe9e8;
   --bad-fg: #ffffff;
-  --info: #2f5fb3;
-  --info-soft: #e7eef9;
-  --idle: #5a6672;
-  --idle-soft: #edf0f3;
-  --log-bg: #10161c;
-  --log-fg: #d3dce4;
-  --log-dim: #8494a3;
-  --log-err: #ff8a97;
+  --info: #2d5fbf;
+  --info-soft: #e8eefa;
+  --idle: #686a66;
+  --idle-soft: #f0f0ef;
+  --log-bg: #100d08;
+  --log-fg: #e9e4dc;
+  --log-dim: #958e83;
+  --log-err: #ff8a80;
   --thumb: #ffffff;
-  --scrim: rgba(14, 19, 24, 0.45);
-  --shadow-1: 0 1px 2px rgba(0, 0, 0, 0.12);
-  --shadow-2: 0 10px 30px rgba(16, 24, 32, 0.16), 0 1px 3px rgba(16, 24, 32, 0.08);
+  --scrim: rgba(7, 5, 3, 0.4);
+  --shadow-1: 0 1px 2px rgba(7, 5, 3, 0.1);
+  --shadow-2: 0 12px 32px rgba(7, 5, 3, 0.12), 0 1px 3px rgba(7, 5, 3, 0.06);
 }
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     color-scheme: dark;
-    --bg: #0e1318;
-    --surface: #151c23;
-    --surface-sunken: #1c252e;
-    --fg: #e3e9ee;
-    --fg-secondary: #b6c1cb;
-    --fg-muted: #93a1ad;
-    --line: #26313b;
-    --line-strong: #36434f;
-    --line-control: #62717e;
-    --accent: #4fc1d1;
-    --accent-hover: #72d0dd;
-    --accent-soft: #143039;
-    --accent-text: #8fdce6;
-    --accent-fg: #081719;
-    --focus: #4fc1d1;
-    --ok: #4cc38a;
-    --ok-soft: #12291f;
-    --warn: #f0a64a;
-    --warn-soft: #2e2210;
-    --bad: #ff7b8a;
-    --bad-soft: #33161c;
-    --bad-fg: #2a0a10;
-    --info: #7aa7ff;
-    --info-soft: #17233a;
-    --idle: #9aa7b3;
-    --idle-soft: #1f2830;
-    --log-bg: #0a0f14;
+    --bg: #070503;
+    --surface: #100d08;
+    --surface-sunken: #1e1a14;
+    --nav: #040302;
+    --fg: #f9f8f7;
+    --fg-secondary: #cdc8c0;
+    --fg-muted: #928f8a;
+    --line: #2f281b;
+    --line-strong: #40372a;
+    --line-control: #6f675b;
+    --accent: #afbea5;
+    --accent-hover: #c4d0bb;
+    --accent-soft: #1a2016;
+    --accent-text: #afbea5;
+    --accent-fg: #070503;
+    --accent-strong: #afbea5;
+    --accent-strong-hover: #c4d0bb;
+    --accent-strong-fg: #070503;
+    --focus: #afbea5;
+    --ok: #5cc98c;
+    --ok-soft: #11241a;
+    --warn: #e9a64e;
+    --warn-soft: #2a1f0e;
+    --bad: #f07b72;
+    --bad-soft: #2d1310;
+    --bad-fg: #2a0907;
+    --info: #85abf5;
+    --info-soft: #151d2e;
+    --idle: #9d988f;
+    --idle-soft: #1e1a14;
+    --log-bg: #040302;
     --scrim: rgba(0, 0, 0, 0.6);
-    --shadow-1: 0 1px 2px rgba(0, 0, 0, 0.3);
-    --shadow-2: 0 10px 30px rgba(0, 0, 0, 0.5), 0 1px 3px rgba(0, 0, 0, 0.4);
+    --shadow-1: 0 1px 2px rgba(0, 0, 0, 0.35);
+    --shadow-2: 0 12px 32px rgba(0, 0, 0, 0.55), 0 1px 3px rgba(0, 0, 0, 0.4);
   }
 }
 
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --bg: #0e1318;
-  --surface: #151c23;
-  --surface-sunken: #1c252e;
-  --fg: #e3e9ee;
-  --fg-secondary: #b6c1cb;
-  --fg-muted: #93a1ad;
-  --line: #26313b;
-  --line-strong: #36434f;
-  --line-control: #62717e;
-  --accent: #4fc1d1;
-  --accent-hover: #72d0dd;
-  --accent-soft: #143039;
-  --accent-text: #8fdce6;
-  --accent-fg: #081719;
-  --focus: #4fc1d1;
-  --ok: #4cc38a;
-  --ok-soft: #12291f;
-  --warn: #f0a64a;
-  --warn-soft: #2e2210;
-  --bad: #ff7b8a;
-  --bad-soft: #33161c;
-  --bad-fg: #2a0a10;
-  --info: #7aa7ff;
-  --info-soft: #17233a;
-  --idle: #9aa7b3;
-  --idle-soft: #1f2830;
-  --log-bg: #0a0f14;
+  --bg: #070503;
+  --surface: #100d08;
+  --surface-sunken: #1e1a14;
+  --nav: #040302;
+  --fg: #f9f8f7;
+  --fg-secondary: #cdc8c0;
+  --fg-muted: #928f8a;
+  --line: #2f281b;
+  --line-strong: #40372a;
+  --line-control: #6f675b;
+  --accent: #afbea5;
+  --accent-hover: #c4d0bb;
+  --accent-soft: #1a2016;
+  --accent-text: #afbea5;
+  --accent-fg: #070503;
+  --accent-strong: #afbea5;
+  --accent-strong-hover: #c4d0bb;
+  --accent-strong-fg: #070503;
+  --focus: #afbea5;
+  --ok: #5cc98c;
+  --ok-soft: #11241a;
+  --warn: #e9a64e;
+  --warn-soft: #2a1f0e;
+  --bad: #f07b72;
+  --bad-soft: #2d1310;
+  --bad-fg: #2a0907;
+  --info: #85abf5;
+  --info-soft: #151d2e;
+  --idle: #9d988f;
+  --idle-soft: #1e1a14;
+  --log-bg: #040302;
   --scrim: rgba(0, 0, 0, 0.6);
-  --shadow-1: 0 1px 2px rgba(0, 0, 0, 0.3);
-  --shadow-2: 0 10px 30px rgba(0, 0, 0, 0.5), 0 1px 3px rgba(0, 0, 0, 0.4);
+  --shadow-1: 0 1px 2px rgba(0, 0, 0, 0.35);
+  --shadow-2: 0 12px 32px rgba(0, 0, 0, 0.55), 0 1px 3px rgba(0, 0, 0, 0.4);
 }
 /* tokens:end */
 
 :root {
-  --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
+  --font-sans:
+    "Plus Jakarta Sans Variable", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-serif: "Lora Variable", Georgia, "Times New Roman", serif;
   --font-mono:
-    ui-monospace, "SF Mono", "Cascadia Mono", "JetBrains Mono", Menlo, Consolas, monospace;
+    "IBM Plex Mono", ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, monospace;
   --space-1: 4px;
   --space-2: 8px;
   --space-3: 12px;
@@ -125,16 +139,18 @@
   --space-6: 32px;
   --space-7: 40px;
   --space-8: 56px;
-  --radius-s: 4px;
-  --radius-m: 6px;
-  --radius-l: 10px;
+  --radius-s: 8px;
+  --radius-m: 12px;
+  --radius-l: 22px;
+  --radius-full: 9999px;
   --control-h: 32px;
   --control-h-s: 28px;
-  --nav-w: 224px;
+  --nav-w: 232px;
   --nav-item-h: 34px;
   --topbar-h: 52px;
   --embed-bar-h: 44px;
   --content-max: 1120px;
   --form-max: 680px;
+  --prose-max: 68ch;
   --card-min: 260px;
 }

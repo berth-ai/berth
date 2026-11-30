@@ -48,7 +48,7 @@ function Logo({ version, className }: { version?: string; className?: string }) 
       to="/"
       aria-label="Berth overview"
       className={cn(
-        "flex items-center gap-2 px-1.5 font-semibold text-fg no-underline hover:text-fg",
+        "flex items-center gap-2.5 px-1.5 text-md font-semibold tracking-[-0.02em] text-fg no-underline hover:text-fg",
         className,
       )}
     >
@@ -69,7 +69,7 @@ async function signOut() {
 /** TopBar is the mobile header below 900 px (DESIGN.md §5). */
 export function TopBar({ open, onToggle }: { open: boolean; onToggle: () => void }) {
   return (
-    <header className="sticky top-0 z-20 hidden h-(--topbar-h) items-center gap-2 border-b bg-surface px-4 max-[900px]:flex">
+    <header className="sticky top-0 z-20 hidden h-(--topbar-h) items-center gap-2 border-b bg-nav px-4 max-[900px]:flex">
       <Button
         variant="ghost"
         size="icon"
@@ -103,7 +103,7 @@ export function Nav({
       id="nav"
       aria-label="Main"
       className={cn(
-        "sticky top-0 flex h-dvh flex-col gap-0.5 overflow-y-auto border-r bg-surface px-2.5 py-4",
+        "sticky top-0 flex h-dvh flex-col gap-0.5 overflow-y-auto border-r bg-nav px-3 py-4",
         "max-[900px]:fixed max-[900px]:inset-x-0 max-[900px]:top-(--topbar-h) max-[900px]:z-20 max-[900px]:h-auto max-[900px]:max-h-[calc(100dvh-var(--topbar-h))] max-[900px]:border-r-0 max-[900px]:border-b",
         !open && "max-[900px]:hidden",
       )}
@@ -116,7 +116,7 @@ export function Nav({
           activeOptions={{ exact: item.to === "/" }}
           activeProps={{ "aria-current": "page" }}
           onClick={onNavigate}
-          className="flex h-(--nav-item-h) items-center gap-2.5 rounded-md px-2.5 font-medium text-fg-muted no-underline hover:bg-surface-sunken hover:text-fg aria-[current=page]:bg-accent-soft aria-[current=page]:font-semibold aria-[current=page]:text-accent-text max-[900px]:h-10"
+          className="flex h-(--nav-item-h) items-center gap-2.5 rounded-lg px-2.5 font-medium text-fg-muted no-underline hover:bg-surface-sunken hover:text-fg aria-[current=page]:bg-accent-soft aria-[current=page]:font-semibold aria-[current=page]:text-accent-text max-[900px]:h-10"
         >
           <item.icon aria-hidden className="size-4" strokeWidth={1.5} />
           <span>{item.label}</span>

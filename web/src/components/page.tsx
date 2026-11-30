@@ -29,10 +29,14 @@ export function PageHeader({
 }) {
   return (
     <header className="flex flex-wrap items-end gap-3">
-      <div className="flex min-w-0 flex-[1_1_280px] flex-col gap-0.5">
+      <div className="flex min-w-0 flex-[1_1_280px] flex-col gap-1">
         {back ? <div className="mb-1">{back}</div> : null}
         <h1>{title}</h1>
-        {description ? <p className="text-fg-muted">{description}</p> : null}
+        {description ? (
+          <p className="max-w-(--prose-max) font-serif text-prose text-fg-secondary">
+            {description}
+          </p>
+        ) : null}
       </div>
       {actions ? <div className="flex flex-wrap gap-2">{actions}</div> : null}
     </header>

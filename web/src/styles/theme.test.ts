@@ -6,11 +6,12 @@ const read = (rel: string) => readFileSync(new URL(rel, import.meta.url), "utf8"
 const tokens = read("./tokens.css");
 const theme = read("./theme.css");
 
-// The Harbor colour tokens (DESIGN.md §2, §6), as M3's panel.css defined them.
+// The Sage colour tokens (DESIGN.md §2, §6).
 const COLOURS = [
   "bg",
   "surface",
   "surface-sunken",
+  "nav",
   "fg",
   "fg-secondary",
   "fg-muted",
@@ -22,6 +23,9 @@ const COLOURS = [
   "accent-soft",
   "accent-text",
   "accent-fg",
+  "accent-strong",
+  "accent-strong-hover",
+  "accent-strong-fg",
   "focus",
   "ok",
   "ok-soft",
@@ -51,7 +55,7 @@ function block(css: string, selector: string): string {
   return css.slice(open + 1, css.indexOf("}", open));
 }
 
-describe("Harbor tokens", () => {
+describe("Sage tokens", () => {
   it("defines every colour token in the light set", () => {
     const light = block(tokens, ":root {");
     for (const name of COLOURS) expect(light, name).toContain(`--${name}:`);
@@ -75,8 +79,13 @@ describe("Harbor tokens", () => {
     expect(theme).toContain(".base-ui-disable-scrollbar");
   });
 
-  it("maps shadcn colours without redefining Harbor's --accent", () => {
+  it("maps shadcn colours without redefining Sage's --accent", () => {
     expect(theme).toContain("--color-primary: var(--accent);");
     expect(theme).not.toMatch(/^\s*--accent:/m);
+  });
+
+  it("bundles the fonts as files, never data: URIs the CSP would block", () => {
+    expect(read("./fonts.css")).toContain("@fontsource");
+    expect(read("../../vite.config.ts")).toContain("assetsInlineLimit: 0");
   });
 });

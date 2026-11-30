@@ -1,4 +1,5 @@
 /* The proxies' "not running" page: no script, tokens only. */
+@import "./fonts.css";
 @import "./tokens.css";
 
 body {
@@ -17,12 +18,16 @@ main {
 }
 h1 {
   margin: 0;
-  font-size: 20px;
-  line-height: 1.3;
+  font-size: 24px;
+  line-height: 1.25;
   font-weight: 600;
+  letter-spacing: -0.02em;
 }
 p {
   margin: 0;
+  max-width: var(--prose-max);
+  font: 400 15px/1.65 var(--font-serif);
+  color: var(--fg-secondary);
 }
 a {
   color: var(--accent-text);

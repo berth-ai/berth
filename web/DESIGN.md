@@ -11,20 +11,27 @@ their own agent workstation. Information first, decoration last. The panel is
 opened briefly and often: every page should answer "is everything fine, and
 what can I do here?" at a glance.
 
-- **Direction: Harbor** (cool slate, teal, compact). Cool slate neutrals with a
-  single harbour-water teal for actions, links, focus and the current nav
-  item. It reads like a well-kept infrastructure dashboard: flat white cards
-  on a pale slate page, hairline borders, compact 32 px controls, 13 px body
-  text. Hierarchy comes from weight (500/600) and the three text tones, not
-  from size jumps or colour. The teal is the only nautical nod in core UI.
-- Mood references: well-kept infrastructure dashboards and system consoles,
-  as inspiration only. Berth never copies another product's identity, logo,
-  typeface or signature colour.
-- A berth is where a ship docks. A subtle nod is welcome in the logo and empty
-  states, never in core UI or at the cost of clarity. The logo mark is a
-  dock outline: a box with no top edge and rounded bottom corners, stroked in
-  `--accent` (2.5 px border, 18 × 12 px in the nav, 20 × 13 px on the setup
-  and sign-in screens), followed by the word "Berth" at weight 600.
+- **Direction: Sage** (dusty sage, herb green, soft and settled). A
+  near-white stage, black text, one low-chroma sage for the primary action
+  and a deeper herb green for what must be found: links, focus, the current
+  nav item's text, and marks that must stand out (switch on, checkbox,
+  stepper, usage bars). Large radii, hairline borders, no decorative
+  shadows. It should feel grown and unhurried, never electric: if a colour
+  shouts, it is wrong. Dark mode keeps the same sage on a warm, nearly
+  black-brown stage.
+- **Type carries the identity.** Plus Jakarta Sans for UI and headings,
+  Lora for the few sentences that are read rather than scanned, IBM Plex
+  Mono for code. The panel stays dense: tables, nav and controls are never
+  set in the serif.
+- Berth never copies another product's identity, logo, typeface use or
+  signature colour.
+- A berth is where a ship docks. The nod lives in the logo and empty states,
+  never in core UI or at the cost of clarity. The logo mark (`LogoMark`) is
+  a sage tile (24 × 24 viewBox, 7 radius) holding a dock, an open-topped U
+  stroked 2.25 in `--accent-fg`, with a small vessel moored inside it;
+  24 px in the nav, 28 px on the setup and sign-in screens, followed by the
+  word "Berth" at weight 600 and −0.02em tracking. `public/favicon.svg` is
+  the same mark with the light-theme colours baked in.
 
 ## 2. Colour palette and roles
 
@@ -33,51 +40,64 @@ Defined as CSS custom properties on `:root`, with a dark set applied by
 `<html>` when the operator picks a theme manually. Set `color-scheme` to match
 in each block so form controls and scrollbars follow.
 
-Contrast is on `--bg` unless stated. Ratios on `--surface` differ by at most
-1.3 and cross no threshold; `--line-control` is 3.49 / 3.42 on `--surface`
-and 3.08 / 3.09 on `--surface-sunken`.
+Contrast is on `--bg` unless stated. Ratios on `--surface` and
+`--surface-sunken` differ by at most 0.5 and cross no threshold;
+`--line-control` is 3.40 / 3.48 on `--surface` and 3.12 / 3.11 on
+`--surface-sunken`.
 
-| Token              | Role                                                                 | Light                | Dark             | Contrast on `--bg` (light / dark)                  |
-| ------------------ | -------------------------------------------------------------------- | -------------------- | ---------------- | -------------------------------------------------- |
-| `--bg`             | Page background                                                      | `#F5F7F9`            | `#0E1318`        | —                                                  |
-| `--surface`        | Cards, nav, dialogs, inputs, toasts                                  | `#FFFFFF`            | `#151C23`        | —                                                  |
-| `--surface-sunken` | Hover rows, inline code, segmented-control track, skeletons          | `#EEF1F4`            | `#1C252E`        | —                                                  |
-| `--fg`             | Primary text                                                         | `#14191F`            | `#E3E9EE`        | 16.45 / 15.25                                      |
-| `--fg-secondary`   | Body copy under titles, table cells, banner text                     | `#3E4852`            | `#B6C1CB`        | 8.68 / 10.20                                       |
-| `--fg-muted`       | Captions, hints, column headers, inactive nav                        | `#5A6672`            | `#93A1AD`        | 5.46 / 7.06                                        |
-| `--line`           | Card borders, dividers, row rules (decorative)                       | `#DCE1E6`            | `#26313B`        | 1.23 / 1.41                                        |
-| `--line-strong`    | Secondary-button outline, save bar and toast border                  | `#C3CCD4`            | `#36434F`        | 1.51 / 1.84                                        |
-| `--line-control`   | Input, select and checkbox borders; toggle track when off (derived)  | `#7D8B98`            | `#62717E`        | 3.25 / 3.72                                        |
-| `--accent`         | Primary button fill, toggle on, selected outline                     | `#0B7285`            | `#4FC1D1`        | 5.20 / 8.78                                        |
-| `--accent-hover`   | Hover on accent fill and links                                       | `#095E6E`            | `#72D0DD`        | 6.89 / 10.47; `--accent-fg` on it 7.40 / 10.27     |
-| `--accent-soft`    | Current nav item background                                          | `#E3F1F3`            | `#143039`        | —                                                  |
-| `--accent-text`    | Links, current nav item text, quiet buttons                          | `#0A6172`            | `#8FDCE6`        | 6.59 / 12.04 (6.12 / 8.96 on `--accent-soft`)      |
-| `--accent-fg`      | Text on `--accent`                                                   | `#FFFFFF`            | `#081719`        | 5.59 / 8.62 on `--accent`                          |
-| `--focus`          | Focus ring (= `--accent`)                                            | `#0B7285`            | `#4FC1D1`        | 5.20 / 8.78                                        |
-| `--ok`             | Running, succeeded, installed, signed in, set, on                    | `#17703F`            | `#4CC38A`        | 5.71 / 8.43                                        |
-| `--ok-soft`        | Badge background for `--ok`                                          | `#E5F3EB`            | `#12291F`        | 5.36 / 6.96 (`--ok` on it)                         |
-| `--warn`           | Restarting, starting, update available, locked sign-in, disconnected | `#975600`            | `#F0A64A`        | 5.36 / 9.12                                        |
-| `--warn-soft`      | Badge and banner background for `--warn`                             | `#FCF0DC`            | `#2E2210`        | 5.11 / 7.59 (`--warn` on it); `--fg` 15.68 / 12.69 |
-| `--bad`            | Failed, errors, destructive confirm                                  | `#C4314B`            | `#FF7B8A`        | 5.03 / 7.51                                        |
-| `--bad-soft`       | Badge, error-alert and danger-hover background                       | `#FBE9EC`            | `#33161C`        | 4.62 / 6.64 (`--bad` on it)                        |
-| `--bad-fg`         | Text on `--bad` (danger confirm button)                              | `#FFFFFF`            | `#2A0A10`        | 5.40 / 7.35 on `--bad`                             |
-| `--info`           | Job in progress, waiting for sign-in approval, restart notes         | `#2F5FB3`            | `#7AA7FF`        | 5.74 / 7.82                                        |
-| `--info-soft`      | Running-job indicator and info-note background                       | `#E7EEF9`            | `#17233A`        | 5.28 / 6.58 (`--info` on it)                       |
-| `--idle`           | Stopped, disabled, off, not set, signed out, not installed           | `#5A6672`            | `#9AA7B3`        | 5.46 / 7.60                                        |
-| `--idle-soft`      | Badge background for `--idle`                                        | `#EDF0F3`            | `#1F2830`        | 5.13 / 6.09 (`--idle` on it)                       |
-| `--log-bg`         | Log viewer, terminal placeholder, error detail (dark in both themes) | `#10161C`            | `#0A0F14`        | —                                                  |
-| `--log-fg`         | Log text                                                             | `#D3DCE4`            | `#D3DCE4`        | 13.11 / 13.86 on `--log-bg`                        |
-| `--log-dim`        | Log timestamps, prompts                                              | `#8494A3`            | `#8494A3`        | 5.85 / 6.18 on `--log-bg`                          |
-| `--log-err`        | Error lines in logs                                                  | `#FF8A97`            | `#FF8A97`        | 8.09 / 8.55 on `--log-bg`                          |
-| `--thumb`          | Toggle knob (derived from a hard-coded `#fff`)                       | `#FFFFFF`            | `#FFFFFF`        | —                                                  |
-| `--scrim`          | Dialog backdrop                                                      | `rgba(14,19,24,.45)` | `rgba(0,0,0,.6)` | —                                                  |
+| Token                   | Role                                                                   | Light            | Dark             | Contrast on `--bg` (light / dark)               |
+| ----------------------- | ---------------------------------------------------------------------- | ---------------- | ---------------- | ----------------------------------------------- |
+| `--bg`                  | Page stage                                                             | `#FDFDFD`        | `#070503`        | —                                               |
+| `--surface`             | Cards, dialogs, inputs, toasts                                         | `#FFFFFF`        | `#100D08`        | —                                               |
+| `--surface-sunken`      | Hover rows, inline code, segmented-control track, skeletons            | `#F5F5F5`        | `#1E1A14`        | —                                               |
+| `--nav`                 | Navigation and mobile top bar                                          | `#F5F8FB`        | `#040302`        | —                                               |
+| `--fg`                  | Primary text                                                           | `#000000`        | `#F9F8F7`        | 20.65 / 19.18                                   |
+| `--fg-secondary`        | Body copy under titles, table cells, banner text, page descriptions    | `#3B3D39`        | `#CDC8C0`        | 10.79 / 12.23                                   |
+| `--fg-muted`            | Captions, hints, column headers, inactive nav                          | `#686A66`        | `#928F8A`        | 5.37 / 6.32                                     |
+| `--line`                | Card borders, dividers, row rules (decorative)                         | `#E7E7EE`        | `#2F281B`        | 1.21 / —                                        |
+| `--line-strong`         | Secondary-button outline, save bar and toast border                    | `#D3D4D9`        | `#40372A`        | 1.45 / —                                        |
+| `--line-control`        | Input, select and checkbox borders; switch track when off              | `#8A8C87`        | `#6F675B`        | 3.40 / 3.48                                     |
+| `--accent`              | Sage: primary button fill, default badge, logo tile                    | `#AFBEA5`        | `#AFBEA5`        | 1.92 / 10.40 (a fill, never text or a boundary) |
+| `--accent-hover`        | Hover on the sage fill                                                 | `#9CAD91`        | `#C4D0BB`        | `--accent-fg` on it 8.80 / 12.68                |
+| `--accent-soft`         | Current nav item background                                            | `#E4EAE1`        | `#1A2016`        | —                                               |
+| `--accent-text`         | Herb: links, current nav item text, quiet buttons                      | `#495940`        | `#AFBEA5`        | 7.41 / 10.40 (6.16 / 8.50 on `--accent-soft`)   |
+| `--accent-fg`           | Text on `--accent`                                                     | `#000000`        | `#070503`        | 10.73 / 10.40 on `--accent`                     |
+| `--accent-strong`       | Herb mark: switch on, checkbox, stepper, usage bars, selected outlines | `#495940`        | `#AFBEA5`        | 7.41 / 10.40                                    |
+| `--accent-strong-hover` | Hovered usage bar                                                      | `#3A4733`        | `#C4D0BB`        | 9.70 / 12.68                                    |
+| `--accent-strong-fg`    | Check marks and thumbs on `--accent-strong`                            | `#FFFFFF`        | `#070503`        | 7.41 / 10.40 on `--accent-strong`               |
+| `--focus`               | Focus ring (= `--accent-strong`)                                       | `#495940`        | `#AFBEA5`        | 7.41 / 10.40                                    |
+| `--ok`                  | Running, succeeded, installed, signed in, set, on                      | `#1D7140`        | `#5CC98C`        | 5.92 / 9.87                                     |
+| `--ok-soft`             | Badge background for `--ok`                                            | `#E5F2E9`        | `#11241A`        | 5.22 / 7.89 (`--ok` on it)                      |
+| `--warn`                | Restarting, update available, locked sign-in, disconnected             | `#8A5300`        | `#E9A64E`        | 6.22 / 9.72                                     |
+| `--warn-soft`           | Badge and banner background for `--warn`                               | `#FBF0DC`        | `#2A1F0E`        | 5.61 / 7.71 (`--warn` on it)                    |
+| `--bad`                 | Failed, errors, destructive confirm                                    | `#B3191F`        | `#F07B72`        | 6.71 / 7.54                                     |
+| `--bad-soft`            | Badge, error-alert and danger-hover background                         | `#FBE9E8`        | `#2D1310`        | 5.83 / 6.42 (`--bad` on it)                     |
+| `--bad-fg`              | Text on `--bad` (danger confirm button)                                | `#FFFFFF`        | `#2A0907`        | 6.83 / 6.82 on `--bad`                          |
+| `--info`                | Job in progress, waiting for sign-in approval, restart notes           | `#2D5FBF`        | `#85ABF5`        | 5.90 / 8.86                                     |
+| `--info-soft`           | Running-job indicator and info-note background                         | `#E8EEFA`        | `#151D2E`        | 5.15 / 7.33 (`--info` on it)                    |
+| `--idle`                | Stopped, disabled, off, not set, signed out, not installed             | `#686A66`        | `#9D988F`        | 5.37 / 7.09                                     |
+| `--idle-soft`           | Badge background for `--idle`                                          | `#F0F0EF`        | `#1E1A14`        | 4.79 / 6.04 (`--idle` on it)                    |
+| `--log-bg`              | Log viewer, terminal placeholder, error detail (dark in both themes)   | `#100D08`        | `#040302`        | —                                               |
+| `--log-fg`              | Log text                                                               | `#E9E4DC`        | `#E9E4DC`        | 15.32 / 16.29 on `--log-bg`                     |
+| `--log-dim`             | Log timestamps, prompts                                                | `#958E83`        | `#958E83`        | 5.98 on `--log-bg`                              |
+| `--log-err`             | Error lines in logs                                                    | `#FF8A80`        | `#FF8A80`        | 8.49 on `--log-bg`                              |
+| `--thumb`               | Switch knob (derived from a hard-coded `#fff`)                         | `#FFFFFF`        | `#FFFFFF`        | —                                               |
+| `--scrim`               | Dialog backdrop                                                        | `rgba(7,5,3,.4)` | `rgba(0,0,0,.6)` | —                                               |
+
+Where Sage departs from the theme it started from, for contrast: the spec's
+muted text (`#878787`, 3.5:1) is darkened to `--fg-muted`; its sage focus
+ring (1.9:1 in light) becomes herb; and sage never serves as text or as a
+control's only boundary in light mode, where `--accent-strong` takes over.
+Its single destructive red is lightened for dark-mode text.
 
 Rules:
 
 - Status is never colour alone: every status shows an icon and a word. A
   status icon (dense cards only) keeps its word as the accessible name and in
   the popover it opens.
-- One accent. Status colours are for status only, never decoration.
+- One brand colour in two strengths: sage (`--accent`) for fills, herb
+  (`--accent-text`, `--accent-strong`) for text and marks. Status colours
+  are for status only, never decoration, and no chart palette is in use.
 - Destructive actions use `--bad` only on the confirming button, not on the
   button that opens the confirmation.
 - AA contrast in both themes: 4.5:1 for text, 3:1 for large text, icons and
@@ -87,28 +107,39 @@ Rules:
   that is the only cue for a control (inputs, selects, toggle-off track) uses
   `--line-control`.
 - Errored inputs switch their border to `--bad`; selected cards and options
-  switch theirs to `--accent`.
+  switch theirs to `--accent-strong`.
 - Disabled controls drop to `opacity: .5` and `cursor: not-allowed`; they
   keep their colours.
 
 ## 3. Typography
 
-- No external or embedded web fonts. System stacks only:
-  - Sans: `system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", sans-serif`
-  - Mono: `ui-monospace, "SF Mono", "Cascadia Mono", "JetBrains Mono", Menlo, Consolas, monospace`
+- Three bundled families, all SIL OFL 1.1, from pinned `@fontsource`
+  packages imported in `web/src/styles/fonts.css` and served from
+  `/static/assets` (licences in `public/licenses/fonts.txt`). Vite never
+  inlines them (`assetsInlineLimit: 0`): the CSP blocks `data:` fonts.
+  - Sans, `--font-sans`: Plus Jakarta Sans (variable), then system UI.
+  - Serif, `--font-serif`: Lora (variable), then Georgia.
+  - Mono, `--font-mono`: IBM Plex Mono 400/500/600, Latin and Latin
+    Extended woff2 only (declared in `fonts.css`), then system mono.
+- **Where Lora goes.** Only reading sentences: the page description under
+  each `h1` (`PageHeader`), empty-state sentences (`EmptyState`) and the
+  proxies' "not running" page, at `--text-prose`, capped at
+  `--prose-max`. Never labels, tables, nav, buttons, badges or hints.
 - Mono only for versions, lock hashes, paths, commands, env var names, device
   codes and logs. Never for labels, headings, navigation or buttons.
 - Type scale. Base is `--text-sm` at line height 1.45 on `<body>`.
 
-  | Token        | Size  | Line height | Weight                                       | Use                                                               |
-  | ------------ | ----- | ----------- | -------------------------------------------- | ----------------------------------------------------------------- |
-  | `--text-2xs` | 11 px | 1.3         | 500–600                                      | Nav count badge, version in nav, embed-bar badge only             |
-  | `--text-xs`  | 12 px | 1.4         | 400; 500–600 in badges                       | Hints, captions, column headers, status badges, mono values, logs |
-  | `--text-sm`  | 13 px | 1.45        | 400; 500 labels and buttons; 600 card titles | Body, controls                                                    |
-  | `--text-md`  | 14 px | 1.4         | 600                                          | Card and section headings (`h2` inside cards)                     |
-  | `--text-lg`  | 16 px | 1.35        | 600                                          | Wizard step and dialog titles                                     |
-  | `--text-xl`  | 20 px | 1.3         | 600, letter-spacing −0.01em                  | Page titles (`h1`)                                                |
-  | `--text-2xl` | 24 px | 1.25        | 600                                          | Sign-in and setup-complete screens only                           |
+  | Token          | Size  | Line height | Weight                                       | Use                                                               |
+  | -------------- | ----- | ----------- | -------------------------------------------- | ----------------------------------------------------------------- |
+  | `--text-2xs`   | 11 px | 1.3         | 500–600                                      | Nav count badge, version in nav, embed-bar badge only             |
+  | `--text-xs`    | 12 px | 1.4         | 400; 500–600 in badges                       | Hints, captions, column headers, status badges, mono values, logs |
+  | `--text-sm`    | 13 px | 1.45        | 400; 500 labels and buttons; 600 card titles | Body, controls                                                    |
+  | `--text-md`    | 14 px | 1.4         | 600                                          | Card and section headings (`h2` inside cards), nav wordmark       |
+  | `--text-prose` | 15 px | 1.65        | 400, Lora                                    | Page descriptions, empty states                                   |
+  | `--text-lg`    | 16 px | 1.35        | 600                                          | Wizard step and dialog titles                                     |
+  | `--text-xl`    | 20 px | 1.3         | 600                                          | Large numbers in stat tiles                                       |
+  | `--text-2xl`   | 24 px | 1.25        | 600, letter-spacing −0.02em                  | Page titles (`h1`)                                                |
+  | `--text-3xl`   | 36 px | 1.15        | 600, letter-spacing −0.015em                 | Sign-in and setup screens only                                    |
 
 - Three weights only: 400 body, 500 labels, buttons and nav items, 600
   headings, titles, badges and the current nav item.
@@ -144,8 +175,8 @@ anything.
 | Agents page                | One card per agent in a card grid. Title row: its icon and name, a status icon summing it (Signed in, with the account in its label; Signed out; Sign-in unknown; Ready for an agent without sign-in; Off; or Needs attention in `--warn` when the install or its usage files have an error, the sign-in then listed among the details; an added agent says so in the details), and a compact outline Manage with a chevron at the end, which opens the agent's page. Body: the package and version in mono `--fg-muted`; Today and Last 7 days as a `--text-xs` `--fg-muted` label over the token count (`--text-md` 600, "tokens" in `--text-xs` `--fg-muted`), a usage spark at the right when the week has any use; then "14 sessions this week · active 12 min ago" or "Not used in the last 7 days" in `--text-xs` `--fg-muted`, or "Usage isn't tracked for this agent." No footer. Versions live on the Updates page. Add agent sits in the page header                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | Agent page                 | `/agents/<slug>`, the package name without its scope (`scope~name` when two agents share one). A ghost "‹ Agents" link, then a header with the agent's icon, name and mono package line, then one card per section, never tabs: Usage (four stat tiles on `--surface-sunken`, Today, Last 7 days, Sessions, Last active; the 7-day bars; a Usage by model table; a `--text-xs` `--fg-muted` note that only counts, models and times are read), Sign-in (the method lines; hidden while the agent is off), API keys (Secret fields, or "needs no API key"), Settings (the Enabled switch, then Command, Instructions and skills and MCP paths in mono) and, for an added agent, Remove with Roll back. An off agent shows an info alert first                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 | Updates page               | `/updates`, every entity the image pins. Page header actions: outline Check for updates (busy "Checking…") and primary Update all, which confirms with the list of moves and leaves majors out; the page asks for the broker's cached check when it opens, and a forced check answers in an `InlineAlert`. An "Agents and MCP servers" table and a "Base tools" table: Name (600, the npm package in mono `--fg-muted` below when it differs), Image and Running in mono ("· your pick" in `--text-xs` `--fg-muted` when they differ), Newest (mono version with an Update available badge, "Major update" in `--warn` text, "· up to date" in `--fg-muted`, "Could not look up" in `--warn`, or "Checking…"/"Not checked"), then a compact outline Update and a ghost ⋯ menu (Pick a version…, Use the image's version). While an update runs, its rows show an Updating badge in Newest and a busy "Updating…" Update; agents jobs run one at a time, so every other Update, the ⋯ items, Update all and the roll backs stay disabled until it ends, also when it started elsewhere. Majors and picked versions confirm first. Pick a version opens a dialog with a mono Select, stable versions newest first, then pre-releases. An Installed sets card of facts (Agents, led by what the set changed from the previous one with the short hash, origin and date below in `--text-xs` `--fg-muted`; Previous, Base tools "As in the image" or the picked tools, Previous) with outline Roll back agents, Roll back base tools and Use the image's versions; then the Agent set history table with Clean up old versions, whose Changes column leads with what each set changed from the one installed before it ("Claude Code 1.0.0 → 1.1.0, rg 15.0.0 added", two moves then "and n more"; "First set"; "Same versions as before") over the short hash in mono `--fg-muted` |
-| Usage bars                 | Tokens per day, oldest first, one `--accent` (`bg-primary`) bar per day with a 4 px rounded top on a 1 px `--line` baseline, 6 px apart; a day with use is at least 2 px, an idle day draws nothing. Short weekday labels below in `--text-xs` `--fg-muted`. The readout above names the hovered or focused day and its total, else "Last 7 days · total"; the hovered bar turns `--accent-hover`. Each day column is the hit target, takes focus, and carries the full date and exact count in its accessible name                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
-| Usage spark                | Usage bars at a glance on an agent card: 96 × 32 px, the same `--accent` bars with a 2 px rounded top, 4 px apart, on a 1 px `--line` baseline. No labels, no focus, `aria-hidden`: the card states the numbers                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| Usage bars                 | Tokens per day, oldest first, one `--accent-strong` bar per day with a 4 px rounded top on a 1 px `--line` baseline, 6 px apart; a day with use is at least 2 px, an idle day draws nothing. Short weekday labels below in `--text-xs` `--fg-muted`. The readout above names the hovered or focused day and its total, else "Last 7 days · total"; the hovered bar turns `--accent-strong-hover`. Each day column is the hit target, takes focus, and carries the full date and exact count in its accessible name                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| Usage spark                | Usage bars at a glance on an agent card: 96 × 32 px, the same `--accent-strong` bars with a 2 px rounded top, 4 px apart, on a 1 px `--line` baseline. No labels, no focus, `aria-hidden`: the card states the numbers                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | Status icon                | A status as its 16 px icon alone, in the status colour, as a 28 px quiet button with a 40 px hit area; only where a card's title row would otherwise crowd (agent cards). Its accessible name is the status in words. Hover, focus or press opens a popover: the 14 px icon and the words in the status colour, 600, then the details in `--text-xs` `--fg-secondary`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | Workspace Overview tab     | `InlineAlert`s for a missing or unwritable folder, then an Overview card of facts: Source, Folder and On the host in mono, Git, and Session with its badge. With Orca on, an Orca fact: In Orca (`--ok`, with "synced 5 min ago"), Not in Orca (`--idle`), Not added (`--bad`, the last sync's reason below in `--text-xs` `--fg-muted`), Syncing (`--info`), or Unknown with "Orca isn't answering yet."; Not in Orca and Not added add a compact outline Sync now (busy "Syncing…"). A Remove card last: one sentence, then outline Forget and Delete folder                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | Workspace Skills tab       | A table of the skills attached to the workspace from every source. Each row has the skill (mono 600) over its source id as a quiet link; Mode, a small Link / Vendor segmented control that saves at once; and State. State shows Linked or Vendored (`--ok`), Local edits, Missing from source or Already in the folder (`--warn`), Waiting (`--info`) or Off (`--fg-muted`), with the paths in mono `--fg-muted` below. Last comes Detach. A vendored copy with local edits adds Overwrite (danger confirm) and Stop managing. A detached copy kept for its edits stays as a row with only those two. Attach skill… opens a dialog: a search field, Link / Vendor, then every source's skills with Attach, "Attached", or "From <source>" when another source provides it. When the repository has a skills-lock.json (from the npx skills CLI), a "skills-lock.json" card follows: each skill (mono 600) over where the lock pins it in mono `--fg-muted`, and its State in `--text-xs` 500: "From <source>" or "In .agents/skills, as the lock pins it" (`--ok`), files that differ (`--warn`), "Not installed" (`--info`), or why Berth cannot add it (`--fg-muted`); a muted footer names the CLI. A primary "Add n skills" in the title row confirms, then links the not-installed skills into the workspace, from a source that has each or a new one pinned to the lock's commit                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
@@ -159,15 +190,16 @@ anything.
 | Overview page              | `/`, what the user works with first. Header actions: primary Open Terminal, outline Open IDE while the IDE is on. Then, until every step is done, a Get started card ("n of 3 done"): Sign in to an agent (a sign-in or a saved key), Set your git identity, Add your first workspace, each a 16 px dashed circle in `--fg-muted` or a check in `--ok` with the label, a muted hint and an outline link while undone, struck through in `--fg-muted` once done. A failed or restarting service gets its own card above the rest, with the last log lines and Retry. Then a Workspaces table (workspace link, Git, Session, the Launch menu; six rows, then "All workspaces (n)" in the footer). In a card grid: Agents (each agent's name as a quiet link, a small sign-in badge with the account in `--text-xs` `--fg-muted`, today's tokens; no brand marks; before the first install a `--warn` alert linking to Activity) and Health (a badge and one line, then each service with a small badge and "up 3 h"; the panel only when in trouble or restarted in the last hour). Recent jobs last                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 | Segmented control          | Theme picker (Light, Dark, System) and tabs inside a page (Tools: Built-in, Your tools, Presets, each with a count; Skills: By source, All skills; Workspace: Overview, Terminal, Skills, MCP, Instructions, Env): equal-width options on a `--surface-sunken` track; the selected tab lives in the URL                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 
-Harbor styling, per component:
+Sage styling, per component:
 
-- **Common.** Controls are `--control-h` (32 px) tall, `--radius-m`, `font:
+- **Common.** Controls are `--control-h` (32 px) tall, `--radius-m` (buttons
+  and segmented controls `--radius-full`), `font:
   inherit`, weight 500. Compact controls inside cards and table rows are
   `--control-h-s` (28 px) at `--text-xs`. Hover changes background only, never
   size or border width. Every interactive element gets
   `:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px }`.
-- **Button.** Padding 0 16 px (primary), 0 12 px (secondary and compact).
-  Primary: `--accent` fill and border, `--accent-fg` text, hover
+- **Button.** Fully rounded (`--radius-full`). Padding 0 14 px, 0 12 px
+  compact. Primary: `--accent` fill and border, `--accent-fg` text, hover
   `--accent-hover`. Secondary: `--surface` fill, 1 px `--line-strong` border,
   `--fg` text, hover `--surface-sunken`. Quiet: transparent, no border,
   `--accent-text`, hover `--accent-hover`. Danger (confirm only): `--bad` fill
@@ -177,10 +209,10 @@ Harbor styling, per component:
   Disabled: opacity .5.
 - **Toggle.** Track 36 × 20 px, radius 10 px, 2 px inset; knob 16 px circle in
   `--thumb` with `--shadow-1`, slides 16 px with `transition: transform .15s`.
-  Track is `--accent` when on and `--line-control` when off. `role="switch"`
+  Track is `--accent-strong` when on and `--line-control` when off. `role="switch"`
   with `aria-checked`; the word (On/Off) sits to the left of the track in
   `--fg-secondary`, weight 500.
-- **Status badge.** Inline-flex, gap 5 px, padding 2 × 8 px, `--radius-s`,
+- **Status badge.** Inline-flex, gap 5 px, padding 2 × 9 px, `--radius-full`,
   `--text-xs` weight 600, colour `--{status}` on `--{status}-soft`, 12 px icon.
   Badges in the slim embed bar use `--text-2xs` and padding 1 × 7 px. The
   nav count badge (failures) is text only in `--bad` with an 11 px icon, no
@@ -305,9 +337,9 @@ Harbor styling, per component:
   status colour, message weight 500, 22 px quiet dismiss button. Container is
   `aria-live="polite"`; each toast `role="status"`.
 - **Stepper.** Ordered list. 24 px circles, 1.5 px border: done and current
-  use `--accent` (done filled, with a check; current outlined, `aria-current`);
+  use `--accent-strong` (done filled, with a check; current outlined, `aria-current`);
   upcoming use `--line-control` with `--fg-muted` number. Label `--text-xs`,
-  600 on the current step. Connectors are 1.5 px lines, `--accent` once
+  600 on the current step. Connectors are 1.5 px lines, `--accent-strong` once
   passed. "Step n of N" sits right of the wizard title in `--fg-muted`.
 - **Log viewer.** `--log-bg` in both themes, `--log-fg` text, mono
   `--text-xs` at line height 1.6, padding 10 × 12 px, `white-space: pre`,
@@ -327,7 +359,8 @@ Harbor styling, per component:
   otherwise.
 - **Inline alert** (form-level error, locked sign-in, restart note).
   Padding 8–10 × 12 px, `--radius-m`, `--{status}-soft`, 14–16 px icon.
-- **Empty state.** Centred in its card, `--fg-secondary` sentence, one
+- **Empty state.** Centred in its card, a `--fg-secondary` Lora sentence at
+  `--text-prose`, one
   secondary or primary button. Loading uses `--surface-sunken` skeleton blocks
   at the final size with `aria-busy="true"`; no shimmer.
 - **Running-job indicator.** Bottom of the nav (top of the mobile menu): a
@@ -335,8 +368,8 @@ Harbor styling, per component:
   Spinner and label in `--info` 600, a 4 px progress bar (`--line` track,
   `--info` fill, `transition: width .3s`), then "n of m steps · View log" in
   `--text-xs` `--fg-secondary`.
-- **Segmented control.** Track `--surface-sunken`, 2 px padding, `--radius-m`,
-  2 px gap. Options 26 px tall (32 px in the mobile menu), `--radius-s`,
+- **Segmented control.** Track `--surface-sunken`, 2 px padding, `--radius-full`,
+  2 px gap. Options 26 px tall (32 px in the mobile menu), `--radius-full`,
   `--text-xs` 500, `--fg-muted`; the pressed option is `--surface` with
   `--fg` and `--shadow-1`, `aria-pressed="true"`.
 - **Icons.** Inline SVG, 16 × 16 viewBox, `stroke="currentColor"`,
@@ -368,23 +401,25 @@ Harbor styling, per component:
   | `--space-6`     | 32 px   | Desktop page gutter                                                                                      |
   | `--space-7`     | 40 px   | Minimum touch target (derived)                                                                           |
   | `--space-8`     | 56 px   | Top offset on the setup and sign-in screens (derived)                                                    |
-  | `--radius-s`    | 4 px    | Badges, segmented options, small icon buttons                                                            |
-  | `--radius-m`    | 6 px    | Buttons, inputs, nav items, inline alerts, code                                                          |
-  | `--radius-l`    | 10 px   | Cards, dialogs, toasts, save bar                                                                         |
+  | `--radius-s`    | 8 px    | Small nested items: menu rows, code                                                                      |
+  | `--radius-m`    | 12 px   | Inputs, selects, nav items, inline alerts, popovers, menus                                               |
+  | `--radius-l`    | 22 px   | Cards, dialogs, toasts, save bar                                                                         |
+  | `--radius-full` | 9999 px | Buttons, status badges, segmented controls, switches, avatars                                            |
   | `--control-h`   | 32 px   | Buttons, inputs, selects                                                                                 |
   | `--control-h-s` | 28 px   | Compact buttons in cards, rows and banners                                                               |
-  | `--nav-w`       | 224 px  | Desktop navigation                                                                                       |
+  | `--nav-w`       | 232 px  | Desktop navigation                                                                                       |
   | `--nav-item-h`  | 34 px   | Nav items (40 px in the mobile menu)                                                                     |
   | `--topbar-h`    | 52 px   | Mobile header (`--surface`, 1 px `--line` bottom, sticky)                                                |
   | `--embed-bar-h` | 44 px   | Terminal and IDE top bar                                                                                 |
   | `--content-max` | 1120 px | Page column, centred                                                                                     |
   | `--form-max`    | 680 px  | Settings-style forms and long text inside a page                                                         |
+  | `--prose-max`   | 68ch    | Lora reading lines (page descriptions, empty states)                                                     |
   | `--card-min`    | 260 px  | `grid-template-columns: repeat(auto-fit, minmax(var(--card-min), 1fr))`; 200–240 px for small stat cards |
 
 - Page padding is `clamp(16px, 3vw, 32px)`; page sections stack with a 20 px
   gap. Page header: `h1` with a one-line `--fg-muted` description below it,
   actions on the right, wrapping under the title when narrow.
-- Navigation: `--surface`, 1 px `--line` right border, sticky full height,
+- Navigation: `--nav`, 1 px `--line` right border, sticky full height,
   padding 16 × 10 px. Order: logo row (with the version in mono at the right),
   nav items, then pinned to the bottom the running-job indicator, theme
   segmented control and the user row with Sign out. Nav item: 16 px icon, gap
@@ -401,7 +436,8 @@ Harbor styling, per component:
 
 - Elevation is functional: dialogs and menus float; cards sit on the page.
   Do not stack shadows to decorate.
-- Harbor is flat: cards, nav and tables use borders, never shadows.
+- Sage is gentle: depth comes from large radii and hairline borders.
+  Cards, nav and tables use borders, never shadows.
 
   | Token        | Light                                                          | Dark                                                   | Use                                     |
   | ------------ | -------------------------------------------------------------- | ------------------------------------------------------ | --------------------------------------- |
@@ -418,25 +454,32 @@ Do:
 - Say what happened and what to do next in every error.
 - Keep every action reachable by keyboard, with a visible focus ring.
 - Respect `prefers-reduced-motion`: no motion beyond opacity fades.
+- Keep chroma low. Sage as a wash or a single button; herb for what must be
+  found.
 
 Don't:
 
-- A cream or off-white background, serif display headings, italic accent
-  words, numbered "01 / 02 / 03" section labels, pill-shaped buttons
-  everywhere, glassmorphism, purple-to-blue gradients, oversized hero sections.
+- Lime, emerald, neon or any saturated replacement for sage; a second brand
+  colour where a token exists; purple-to-blue gradients, glassmorphism,
+  italic accent words, numbered "01 / 02 / 03" labels, oversized heroes.
+- Square the shape off: no radius under `--radius-s` except checkboxes.
+- Set tables, nav, labels or buttons in Lora, or long reading text in the
+  sans.
 - Load anything from outside the binary: fonts, icons, scripts, images.
-  Icons are inline SVG.
+  Icons are inline SVG; fonts are bundled files, never `data:` URIs.
 - Display a secret after it has been saved.
 - Use colour alone to carry meaning.
-- Use teal for anything that is not an action, link, selection or focus; in
-  particular not for status, charts or decorative borders.
+- Use sage as text, a focus ring or a control's only boundary on the light
+  stage; that is `--accent-text` or `--accent-strong`.
+- Use the brand colours for status, charts other than the usage bars, or
+  decorative borders.
 - Use `--line` or `--line-strong` as the only boundary of an input or toggle.
 - Put a shadow on a card, the nav or a table, or use a coloured left-border
   stripe on cards or alerts.
 - Use the soft status backgrounds for anything but badges, banners and inline
   alerts.
-- Hard-code `#fff`, terminal colours or any hex in markup or JS; the
-  prototype did, the port must use tokens.
+- Hard-code `#fff`, terminal colours or any hex in markup or JS; colours
+  live only in `tokens.css`.
 - Animate the spinner or progress bar when `prefers-reduced-motion: reduce`;
   show the static state instead.
 
@@ -459,19 +502,21 @@ When changing the panel UI:
    in the same change.
 2. Use tokens from §2, §3, §5 and §6; never hard-code a colour, size or shadow.
 3. Check both themes, 400 px width, keyboard-only use and AA contrast.
-4. Keep the stack: `web/` (React, shadcn `base-nova`, free ReUI items, Tailwind). Tokens live in `web/src/styles/tokens.css` (hex only there); `theme.css` maps Tailwind and shadcn onto them, with shadcn's `primary` as `--accent` and its `accent` as `--surface-sunken`. Build components from `@/components` (`PanelCard`, `StatusBadge`, `InlineAlert`, `FormField`, `BusyButton`, `useConfirm`, `SecretField`, `LogViewer`, `SaveBar`) before adding new ones. No `<style>` injection, no external requests.
+4. Keep the stack: `web/` (React, shadcn `base-nova`, free ReUI items, Tailwind). Tokens live in `web/src/styles/tokens.css` (hex only there); `theme.css` maps Tailwind and shadcn onto them, with shadcn's `primary` as the sage `--accent`, its `accent` as `--surface-sunken`, and `accent-strong` / `nav` as extra utilities. Build components from `@/components` (`PanelCard`, `StatusBadge`, `InlineAlert`, `FormField`, `BusyButton`, `useConfirm`, `SecretField`, `LogViewer`, `SaveBar`) before adding new ones. No `<style>` injection, no external requests.
 
 Direction prompt:
 
-> Berth uses the Harbor direction: a compact, flat operator console in cool
-> slate with one teal accent. Pages sit on `--bg`; content lives in white
-> (`--surface`) cards with a 1 px `--line` border and 10 px radius, never a
-> shadow. Body text is 13 px system sans at 1.45; page titles 20 px/600, card
-> titles 14 px/600, captions 12 px in `--fg-muted`. Controls are 32 px tall
-> with 6 px radius; compact ones in rows are 28 px. Teal (`--accent`) marks
-> the one primary action per view, links, selections, the current nav item
-> (on `--accent-soft`) and focus; nothing else. Status uses a soft-tinted
-> badge with a 12 px stroked icon and a word, in green/amber/red/blue/slate.
-> Logs and terminal output are always dark (`--log-bg`) in both themes. Floating
-> layers (dialogs, toasts, save bar) are the only things with shadows. Prefer
-> density over whitespace, weight over size, words over colour.
+> Berth uses the Sage direction: a calm, dense operator console with a soft
+> editorial skin. Pages sit on a near-white `--bg` (warm black-brown in
+> dark); content lives in `--surface` cards with a 1 px `--line` border and
+> a 22 px radius, never a shadow; the nav is a cool `--nav` wash. UI text is
+> 13 px Plus Jakarta Sans at 1.45; page titles 24 px/600 with tight
+> tracking, card titles 14 px/600, captions 12 px in `--fg-muted`; the
+> sentence under each title and empty states are 15 px Lora. Controls are
+> 32 px tall: buttons and badges are pills, inputs 12 px radius; compact
+> ones in rows are 28 px. Dusty sage (`--accent`, black text) fills the one
+> primary action per view; herb green (`--accent-text`, `--accent-strong`)
+> marks links, focus, the current nav item and on-states. Status uses a
+> soft-tinted pill with a 12 px stroked icon and a word. Logs are always
+> dark (`--log-bg`). Floating layers (dialogs, toasts, save bar) alone have
+> shadows. Keep chroma low, density high, and words over colour.

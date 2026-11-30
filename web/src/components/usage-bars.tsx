@@ -48,7 +48,7 @@ export function UsageBars({
               aria-hidden
               className={cn(
                 "block w-full rounded-t-[4px] transition-colors",
-                active === i ? "bg-accent-hover" : "bg-primary",
+                active === i ? "bg-accent-strong-hover" : "bg-accent-strong",
               )}
               // Any use shows at least 2 px; a day without any shows nothing.
               style={{ height: d.total ? `max(2px, ${(d.total / max) * 100}%)` : 0 }}
@@ -89,7 +89,7 @@ export function UsageSpark({
       {days.map((d) => (
         <span
           key={d.date}
-          className="block rounded-t-[2px] bg-primary"
+          className="block rounded-t-[2px] bg-accent-strong"
           style={{ height: d.total ? `max(2px, ${(d.total / max) * 100}%)` : 0 }}
         />
       ))}

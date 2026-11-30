@@ -22,6 +22,9 @@ export default defineConfig({
     outDir: "dist",
     emptyOutDir: true,
     modulePreload: { polyfill: false },
+    // Never inline assets as data: URIs; the panel CSP (default-src 'self')
+    // blocks them. Every font ships as its own file.
+    assetsInlineLimit: 0,
     rolldownOptions: {
       input: {
         index: here("./index.html"),

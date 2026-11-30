@@ -75,7 +75,7 @@ export function StatusBadge({
     <Badge
       variant="outline"
       className={cn(
-        "h-auto gap-1.25 rounded-sm border-transparent px-2 py-0.5 text-xs font-semibold",
+        "h-auto gap-1.25 rounded-full border-transparent px-2.25 py-0.5 text-xs font-semibold",
         TONES[tone],
         small && "px-1.75 py-px text-2xs",
       )}
@@ -117,7 +117,7 @@ export function StatusIcon({
         delay={150}
         aria-label={text}
         className={cn(
-          "relative inline-flex size-7 shrink-0 items-center justify-center rounded-sm outline-offset-2 hover:bg-surface-sunken focus-visible:outline-2 focus-visible:outline-(--focus)",
+          "relative inline-flex size-7 shrink-0 items-center justify-center rounded-full outline-offset-2 hover:bg-surface-sunken focus-visible:outline-2 focus-visible:outline-(--focus)",
           "before:absolute before:-inset-1.5 before:content-['']",
           TEXT[tone],
         )}

@@ -9,8 +9,10 @@ import (
 // assetTypes are the files /static/ serves, by extension: what the Vite
 // build emits. Anything else is a 404.
 var assetTypes = map[string]string{
-	".js":  "text/javascript; charset=utf-8",
-	".css": "text/css; charset=utf-8",
+	".js":    "text/javascript; charset=utf-8",
+	".css":   "text/css; charset=utf-8",
+	".woff2": "font/woff2",
+	".svg":   "image/svg+xml",
 }
 
 // builtAssets is the embedded frontend, web/dist without its prefix.

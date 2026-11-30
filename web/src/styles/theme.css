@@ -1,10 +1,12 @@
-/* Tailwind and shadcn on Harbor. Colours, radii, shadows and the type scale
-   below point at tokens.css, so shadcn components render in Harbor without
-   their own palette. Harbor's --accent (teal) keeps its meaning: shadcn's
-   "primary" is teal, and shadcn's "accent" (a hover fill) is
-   --surface-sunken. */
+/* Tailwind and shadcn on Sage. Colours, radii, shadows and the type scale
+   below point at tokens.css, so shadcn components render in Sage without
+   their own palette. shadcn's "primary" is the sage fill (--accent), and
+   shadcn's "accent" (a hover fill) is --surface-sunken. Marks that must
+   stand out against the page (switch on, checkbox, stepper, usage bars,
+   selected outlines) use --accent-strong. */
 @import "tailwindcss";
 @import "tw-animate-css";
+@import "./fonts.css";
 @import "./tokens.css";
 
 /* dark: follows the theme picker first, then the system setting. */
@@ -36,12 +38,18 @@
   --text-xl--line-height: 1.3;
   --text-2xl: 24px;
   --text-2xl--line-height: 1.25;
-  /* Harbor radii (--radius-s/m/l in tokens.css) under Tailwind's names. */
-  --radius-sm: 4px;
-  --radius-md: 6px;
-  --radius-lg: 6px;
-  --radius-xl: 10px;
-  --radius-2xl: 10px;
+  --text-3xl: 36px;
+  --text-3xl--line-height: 1.15;
+  --text-prose: 15px;
+  --text-prose--line-height: 1.65;
+  /* Sage radii (--radius-s/m/l in tokens.css) under Tailwind's names:
+     sm and md for small and nested items, lg for controls and menus, xl for
+     cards and dialogs. */
+  --radius-sm: 8px;
+  --radius-md: 10px;
+  --radius-lg: 12px;
+  --radius-xl: 22px;
+  --radius-2xl: 22px;
   --animate-slide: slide 1.2s ease-in-out infinite alternate;
 
   @keyframes slide {
@@ -88,6 +96,10 @@
   --color-accent-soft: var(--accent-soft);
   --color-accent-text: var(--accent-text);
   --color-accent-fg: var(--accent-fg);
+  --color-accent-strong: var(--accent-strong);
+  --color-accent-strong-hover: var(--accent-strong-hover);
+  --color-accent-strong-fg: var(--accent-strong-fg);
+  --color-nav: var(--nav);
   --color-ok: var(--ok);
   --color-ok-soft: var(--ok-soft);
   --color-warn: var(--warn);
@@ -123,17 +135,20 @@
     background: var(--bg);
     color: var(--fg);
     font: 400 13px/1.45 var(--font-sans);
+    font-optical-sizing: auto;
+    -webkit-font-smoothing: antialiased;
   }
   h1 {
-    font-size: 20px;
-    line-height: 1.3;
+    font-size: 24px;
+    line-height: 1.25;
     font-weight: 600;
-    letter-spacing: -0.01em;
+    letter-spacing: -0.02em;
   }
   h2 {
     font-size: 14px;
     line-height: 1.4;
     font-weight: 600;
+    letter-spacing: -0.005em;
   }
   a {
     color: var(--accent-text);

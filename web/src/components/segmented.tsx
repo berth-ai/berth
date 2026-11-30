@@ -27,14 +27,14 @@ export function Segmented<T extends string>({
         const picked = options.find((o) => o.value === next[0]);
         if (picked) onChange(picked.value);
       }}
-      className={cn("gap-0.5 rounded-md bg-surface-sunken p-0.5", className)}
+      className={cn("gap-0.5 rounded-full bg-surface-sunken p-0.5", className)}
     >
       {options.map((o) => (
         <ToggleGroupItem
           key={o.value}
           value={o.value}
           className={cn(
-            "flex-1 rounded-sm font-medium text-fg-muted data-pressed:bg-surface data-pressed:text-fg data-pressed:shadow-xs",
+            "flex-1 rounded-full font-medium text-fg-muted data-pressed:bg-surface data-pressed:text-fg data-pressed:shadow-xs",
             size === "sm" ? "h-6.5 text-xs max-[900px]:h-8" : "h-7 gap-1.5 px-3 max-sm:px-2",
           )}
         >

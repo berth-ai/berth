@@ -15,11 +15,11 @@ export function AuthLayout({
   return (
     <div className="flex min-h-dvh justify-center px-4 py-[clamp(20px,6vh,56px)]">
       <div className={cn("flex w-full flex-col gap-4", wide ? "max-w-140" : "max-w-105")}>
-        <div className="flex items-center justify-center gap-2 text-lg font-semibold">
+        <div className="flex items-center justify-center gap-2.5 text-lg font-semibold tracking-[-0.02em]">
           <LogoMark large />
           Berth
         </div>
-        <h1 className="text-2xl">{title}</h1>
+        <h1 className="text-3xl tracking-[-0.015em]">{title}</h1>
         {children}
       </div>
     </div>
