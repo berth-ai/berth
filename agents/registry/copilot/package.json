@@ -18,6 +18,7 @@
       "@github/copilot": {
         "mcp": { "file": "~/.copilot/mcp-config.json", "style": "claude", "key": "mcpServers" },
         "skills": { "dir": "~/.copilot/skills", "project": ".github/skills", "project_also": [".claude/skills", ".agents/skills"] },
+        "subagents": { "format": "copilot-agent-md", "dir": "~/.copilot/agents", "project": ".github/agents", "copy": true },
         "icon": "githubcopilot",
         "login": {
           "methods": [

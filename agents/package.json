@@ -25,6 +25,7 @@
         "mcp": { "file": "~/.claude.json", "style": "claude", "key": "mcpServers",
                  "project": { "file": ".mcp.json", "key": "mcpServers" } },
         "skills": { "dir": "~/.claude/skills", "project": ".claude/skills" },
+        "subagents": { "format": "claude-md", "dir": "~/.claude/agents", "project": ".claude/agents" },
         "icon": "claude",
         "instructions": "CLAUDE.md",
         "usage": { "format": "claude-code", "dir": "~/.claude/projects" },
@@ -39,6 +40,7 @@
         "mcp": { "file": "~/.gemini/settings.json", "style": "claude", "key": "mcpServers",
                  "project": { "file": ".gemini/settings.json", "key": "mcpServers" } },
         "skills": { "dir": "~/.gemini/skills", "project": ".gemini/skills", "project_also": [".agents/skills"] },
+        "subagents": { "format": "gemini-md", "dir": "~/.gemini/agents", "project": ".gemini/agents", "copy": true },
         "icon": "googlegemini",
         "instructions": "GEMINI.md",
         "login": { "methods": [
@@ -55,6 +57,7 @@
         "mcp": { "file": "~/.codex/config.toml", "style": "codex-toml",
                  "project": { "file": ".codex/config.toml", "trust": true } },
         "skills": { "dir": "~/.codex/skills", "project": ".agents/skills" },
+        "subagents": { "format": "codex-toml", "dir": "~/.codex/agents", "project": ".codex/agents" },
         "icon": "codex",
         "instructions": "AGENTS.md",
         "login": { "methods": [
@@ -69,6 +72,7 @@
                  "project": { "file": "opencode.json", "key": "mcp" } },
         "skills": { "dir": "$XDG_CONFIG_HOME/opencode/skills", "also": ["~/.claude/skills"],
                     "project": ".opencode/skills", "project_also": [".claude/skills", ".agents/skills"] },
+        "subagents": { "format": "opencode-md", "dir": "$XDG_CONFIG_HOME/opencode/agents", "project": ".opencode/agents" },
         "icon": "opencode",
         "instructions": "AGENTS.md",
         "login": { "methods": [

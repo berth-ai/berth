@@ -40,12 +40,13 @@ const (
 
 // AgentDescriptor describes one agent CLI.
 type AgentDescriptor struct {
-	MCP          *MCPTarget    `json:"mcp"`
-	Skills       *SkillsTarget `json:"skills"`
-	Login        *LoginTarget  `json:"login"`
-	Icon         string        `json:"icon"`         // a panel icon slug; empty means a monogram
-	Instructions string        `json:"instructions"` // its instruction file at a workspace's root; empty means none
-	Usage        *UsageSource  `json:"usage"`        // where the agent records token usage; nil means it is not read
+	MCP          *MCPTarget       `json:"mcp"`
+	Skills       *SkillsTarget    `json:"skills"`
+	Subagents    *SubagentsTarget `json:"subagents"` // nil means Berth manages no subagent definitions for it
+	Login        *LoginTarget     `json:"login"`
+	Icon         string           `json:"icon"`         // a panel icon slug; empty means a monogram
+	Instructions string           `json:"instructions"` // its instruction file at a workspace's root; empty means none
+	Usage        *UsageSource     `json:"usage"`        // where the agent records token usage; nil means it is not read
 }
 
 // UsageSource is where an agent CLI records the token usage of its
@@ -121,6 +122,18 @@ type SkillsTarget struct {
 	ProjectAlso []string `json:"project_also"` // other agents' project folders it reads too
 }
 
+// SubagentsTarget is where an agent loads subagent definitions from, and
+// the one file format it reads there. A format this build does not know is
+// kept and reported as unsupported, so a lock can name a newer one.
+type SubagentsTarget struct {
+	Format      string   `json:"format"`       // a subagent file format, such as claude-md
+	Dir         string   `json:"dir"`          // below ~/, $XDG_CONFIG_HOME/ or $XDG_DATA_HOME/
+	Also        []string `json:"also"`         // other agents' definition directories it reads too
+	Project     string   `json:"project"`      // relative to a workspace; empty means none
+	ProjectAlso []string `json:"project_also"` // other agents' project folders it reads too
+	Copy        bool     `json:"copy"`         // the agent skips symlinked files: install copies
+}
+
 // MCPTarget is the file an agent reads its MCP servers from, and the file
 // in a workspace it reads project servers from.
 type MCPTarget struct {
@@ -157,6 +170,8 @@ var (
 	fileKeyPattern      = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$`)
 	instructionsPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,63}\.md$`)
 	usageFormatPattern  = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,31}$`)
+	// SubagentFormatPattern is the shape of a subagent file format name.
+	SubagentFormatPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,31}$`)
 )
 
 // ValidBinName reports whether s may name a bin, and so a wrapper file.
@@ -211,6 +226,17 @@ func ParseDescriptors(pkg []byte, meta map[string]Meta) (Descriptors, error) {
 			}
 			if a.Skills.ProjectAlso == nil {
 				a.Skills.ProjectAlso = []string{}
+			}
+		}
+		if a.Subagents != nil {
+			if err := validSubagents(name, *a.Subagents); err != nil {
+				return out, err
+			}
+			if a.Subagents.Also == nil {
+				a.Subagents.Also = []string{}
+			}
+			if a.Subagents.ProjectAlso == nil {
+				a.Subagents.ProjectAlso = []string{}
 			}
 		}
 		if a.Login != nil {
@@ -328,23 +354,36 @@ func projectPath(p string) bool {
 }
 
 func validSkills(name string, t SkillsTarget) error {
-	if !homePath(t.Dir) {
-		return invalid("package.json berthAgents block: %s skills.dir %q must be a path below ~/, $XDG_CONFIG_HOME/ or $XDG_DATA_HOME/", name, t.Dir)
+	return validDirs(name, "skills", t.Dir, t.Also, t.Project, t.ProjectAlso)
+}
+
+func validSubagents(name string, t SubagentsTarget) error {
+	if !SubagentFormatPattern.MatchString(t.Format) {
+		return invalid("package.json berthAgents block: %s subagents.format %q must match %s", name, t.Format, SubagentFormatPattern)
 	}
-	for _, d := range t.Also {
-		if !homePath(d) || d == t.Dir {
-			return invalid("package.json berthAgents block: %s skills.also %q must be another agent's path below ~/, $XDG_CONFIG_HOME/ or $XDG_DATA_HOME/", name, d)
+	return validDirs(name, "subagents", t.Dir, t.Also, t.Project, t.ProjectAlso)
+}
+
+// validDirs checks the home and project folders of a skills or subagents
+// block; field names the block in errors.
+func validDirs(name, field, dir string, also []string, project string, projectAlso []string) error {
+	if !homePath(dir) {
+		return invalid("package.json berthAgents block: %s %s.dir %q must be a path below ~/, $XDG_CONFIG_HOME/ or $XDG_DATA_HOME/", name, field, dir)
+	}
+	for _, d := range also {
+		if !homePath(d) || d == dir {
+			return invalid("package.json berthAgents block: %s %s.also %q must be another agent's path below ~/, $XDG_CONFIG_HOME/ or $XDG_DATA_HOME/", name, field, d)
 		}
 	}
-	if t.Project != "" && !projectPath(t.Project) {
-		return invalid("package.json berthAgents block: %s skills.project %q must be a plain path inside a workspace", name, t.Project)
+	if project != "" && !projectPath(project) {
+		return invalid("package.json berthAgents block: %s %s.project %q must be a plain path inside a workspace", name, field, project)
 	}
-	if len(t.ProjectAlso) > 0 && t.Project == "" {
-		return invalid("package.json berthAgents block: %s skills.project_also needs skills.project", name)
+	if len(projectAlso) > 0 && project == "" {
+		return invalid("package.json berthAgents block: %s %s.project_also needs %s.project", name, field, field)
 	}
-	for _, d := range t.ProjectAlso {
-		if !projectPath(d) || d == t.Project {
-			return invalid("package.json berthAgents block: %s skills.project_also %q must be another agent's project folder", name, d)
+	for _, d := range projectAlso {
+		if !projectPath(d) || d == project {
+			return invalid("package.json berthAgents block: %s %s.project_also %q must be another agent's project folder", name, field, d)
 		}
 	}
 	return nil
@@ -360,6 +399,23 @@ func (d Descriptors) SkillsVia(dep string) []string {
 	var out []string
 	for _, other := range slices.Sorted(maps.Keys(d.Agents)) {
 		if t := d.Agents[other].Skills; other != dep && t != nil && slices.Contains(own.Also, t.Dir) {
+			out = append(out, other)
+		}
+	}
+	return out
+}
+
+// SubagentsVia lists, sorted, the agents whose definitions directory agent
+// dep also reads: a definition installed there reaches dep too, when dep
+// reads the same format.
+func (d Descriptors) SubagentsVia(dep string) []string {
+	own := d.Agents[dep].Subagents
+	if own == nil {
+		return nil
+	}
+	var out []string
+	for _, other := range slices.Sorted(maps.Keys(d.Agents)) {
+		if t := d.Agents[other].Subagents; other != dep && t != nil && t.Format == own.Format && slices.Contains(own.Also, t.Dir) {
 			out = append(out, other)
 		}
 	}

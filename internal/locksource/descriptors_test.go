@@ -170,6 +170,18 @@ func TestRepositoryLockDescriptors(t *testing.T) {
 	if got := lock.Descriptors.Servers["@upstash/context7-mcp"].Icon; got != "upstash" {
 		t.Errorf("context7 icon = %q", got)
 	}
+	for dep, want := range map[string]SubagentsTarget{
+		"@anthropic-ai/claude-code": {Format: "claude-md", Dir: "~/.claude/agents", Project: ".claude/agents"},
+		"@google/gemini-cli":        {Format: "gemini-md", Dir: "~/.gemini/agents", Project: ".gemini/agents", Copy: true},
+		"@openai/codex":             {Format: "codex-toml", Dir: "~/.codex/agents", Project: ".codex/agents"},
+		"opencode-ai":               {Format: "opencode-md", Dir: "$XDG_CONFIG_HOME/opencode/agents", Project: ".opencode/agents"},
+	} {
+		a := lock.Descriptors.Agents[dep].Subagents
+		if a == nil || a.Format != want.Format || a.Dir != want.Dir || a.Project != want.Project || a.Copy != want.Copy ||
+			len(a.Also) != 0 || len(a.ProjectAlso) != 0 {
+			t.Errorf("%s subagents = %+v, want %+v", dep, a, want)
+		}
+	}
 }
 
 func TestSkillsDescriptors(t *testing.T) {
@@ -217,6 +229,76 @@ func TestSkillsDescriptorRejects(t *testing.T) {
 			  "berthAgents": {"schema": 1, "agents": {"a": {"skills": ` + skills + `}}}}`)
 			meta, _ := ParseMeta(pkg, map[string]string{"a": "1.0.0"})
 			if _, err := ParseDescriptors(pkg, meta); err == nil || !strings.Contains(err.Error(), "skills.") {
+				t.Errorf("ParseDescriptors = %v", err)
+			}
+		})
+	}
+}
+
+func TestSubagentsDescriptors(t *testing.T) {
+	pkg := []byte(`{
+	  "dependencies": {"claude": "1.0.0", "other": "1.0.0", "reader": "1.0.0", "next": "1.0.0"},
+	  "berth": {
+	    "claude": {"kind": "agent", "name": "Claude", "keys": []},
+	    "other": {"kind": "agent", "name": "Other", "keys": []},
+	    "reader": {"kind": "agent", "name": "Reader", "keys": []},
+	    "next": {"kind": "agent", "name": "Next", "keys": []}
+	  },
+	  "berthAgents": {"schema": 1, "agents": {
+	    "claude": {"subagents": {"format": "claude-md", "dir": "~/.claude/agents", "project": ".claude/agents"}},
+	    "other": {"subagents": {"format": "other-md", "dir": "~/.other/agents"}},
+	    "reader": {"subagents": {"format": "claude-md", "dir": "$XDG_CONFIG_HOME/reader/agents",
+	      "also": ["~/.claude/agents", "~/.other/agents"], "project": ".reader/agents", "project_also": [".claude/agents"], "copy": true}},
+	    "next": {"subagents": {"format": "from-the-future", "dir": "~/.next/agents"}}
+	  }}
+	}`)
+	meta, err := ParseMeta(pkg, map[string]string{"claude": "1.0.0", "other": "1.0.0", "reader": "1.0.0", "next": "1.0.0"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	d, err := ParseDescriptors(pkg, meta)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s := d.Agents["claude"].Subagents; s == nil || s.Dir != "~/.claude/agents" || s.Also == nil || s.ProjectAlso == nil || s.Copy {
+		t.Errorf("claude = %+v", s)
+	}
+	if s := d.Agents["reader"].Subagents; !s.Copy || !slices.Equal(s.ProjectAlso, []string{".claude/agents"}) {
+		t.Errorf("reader = %+v", s)
+	}
+	if s := d.Agents["next"].Subagents; s == nil || s.Format != "from-the-future" {
+		t.Errorf("an unknown format must be kept: %+v", s)
+	}
+	// reader also reads other's folder, but other's files are another format.
+	if got := d.SubagentsVia("reader"); !slices.Equal(got, []string{"claude"}) {
+		t.Errorf("SubagentsVia(reader) = %v", got)
+	}
+	if got := d.SubagentsVia("claude"); len(got) != 0 {
+		t.Errorf("SubagentsVia(claude) = %v", got)
+	}
+	if d.Agents["claude"].Skills != nil {
+		t.Error("a subagents block must not imply skills")
+	}
+}
+
+func TestSubagentsDescriptorRejects(t *testing.T) {
+	for name, block := range map[string]string{
+		"no format":           `{"dir": "~/.a/agents"}`,
+		"bad format":          `{"format": "Claude MD", "dir": "~/.a/agents"}`,
+		"absolute dir":        `{"format": "claude-md", "dir": "/etc/agents"}`,
+		"dotdot dir":          `{"format": "claude-md", "dir": "~/../agents"}`,
+		"also itself":         `{"format": "claude-md", "dir": "~/.a/agents", "also": ["~/.a/agents"]}`,
+		"escaping project":    `{"format": "claude-md", "dir": "~/.a/agents", "project": "../agents"}`,
+		"git project":         `{"format": "claude-md", "dir": "~/.a/agents", "project": ".git/agents"}`,
+		"project_also alone":  `{"format": "claude-md", "dir": "~/.a/agents", "project_also": [".b/agents"]}`,
+		"project_also itself": `{"format": "claude-md", "dir": "~/.a/agents", "project": ".a/agents", "project_also": [".a/agents"]}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			pkg := []byte(`{"dependencies": {"a": "1.0.0"},
+			  "berth": {"a": {"kind": "agent", "name": "A", "keys": []}},
+			  "berthAgents": {"schema": 1, "agents": {"a": {"subagents": ` + block + `}}}}`)
+			meta, _ := ParseMeta(pkg, map[string]string{"a": "1.0.0"})
+			if _, err := ParseDescriptors(pkg, meta); err == nil || !strings.Contains(err.Error(), "subagents.") {
 				t.Errorf("ParseDescriptors = %v", err)
 			}
 		})
