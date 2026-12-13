@@ -179,7 +179,7 @@ func (b *Broker) workspacesSkillsLockAdd(_ context.Context, body []byte) (int, a
 		return fail(http.StatusNotFound, "unknown_workspace", "No workspace named %s", in.ID)
 	}
 	shown := []string{b.Home.Berth, "workspaces", "skills-lock", "--json", "--id", in.ID}
-	return b.bulkJob("workspaces.skills_lock.add", shown, func(ctx context.Context, out io.Writer) (int, json.RawMessage, error) {
+	return b.bulkJob(skillsSec, "workspaces.skills_lock.add", shown, func(ctx context.Context, out io.Writer) (int, json.RawMessage, error) {
 		lock, err := b.readSkillsLock(ctx, out, in.ID)
 		if err != nil {
 			fmt.Fprintf(out, "error: %v\n", err)
@@ -249,7 +249,7 @@ func (b *Broker) workspacesSkillsLockAdd(_ context.Context, body []byte) (int, a
 				delete(groups, key)
 				continue
 			}
-			found := foundOf(s.Skills)
+			found := foundOf(skillsSec, s.Skills)
 			var kept []string
 			for _, name := range g.names {
 				if f, ok := found[name]; ok && f.Valid() {
@@ -317,7 +317,7 @@ func (b *Broker) workspacesSkillsLockAdd(_ context.Context, body []byte) (int, a
 				if g.kind == config.KindWellKnown {
 					ref = ""
 				}
-				if other := sourceTracking(cur, repo, ref, g.path); other != "" {
+				if other := sourceTracking(cur.Skills.Sources, repo, ref, g.path, ""); other != "" {
 					for _, name := range g.names {
 						skip(name, "Source "+other+" was added meanwhile; try again")
 					}
@@ -325,7 +325,7 @@ func (b *Broker) workspacesSkillsLockAdd(_ context.Context, body []byte) (int, a
 				}
 				sid := newSourceID(func(id string) bool { return taken[id] }, g.kind, repo, ref)
 				taken[sid] = true
-				patch := map[string]any{"repo": repo, "ref": ref, "path": g.path, "commit": s.Commit, "found": foundOf(s.Skills)}
+				patch := map[string]any{"repo": repo, "ref": ref, "path": g.path, "commit": s.Commit, "found": foundOf(skillsSec, s.Skills)}
 				if g.kind != config.KindGit {
 					patch["kind"] = g.kind
 				}

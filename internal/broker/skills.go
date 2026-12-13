@@ -65,8 +65,6 @@ const (
 	skillScanTimeout = 5 * time.Minute
 )
 
-const skillPathMsg = "The path must be a folder inside the repository, such as skills/pdf"
-
 // fieldError is a failure the panel shows next to a field of its dialog.
 type fieldError struct {
 	Code    string   `json:"code"`
@@ -114,15 +112,17 @@ func skillSourceError(kind, repo, ref string) (field, msg string) {
 	return "", ""
 }
 
-// scanRow and skillScan are berth skills scan's answer.
+// scanRow and skillScan are berth skills scan's answer, and berth
+// subagents scan's, whose rows may list Risky keys.
 type scanRow struct {
-	Path        string `json:"path"`
-	Name        string `json:"name,omitempty"`
-	Description string `json:"description,omitempty"`
-	Error       string `json:"error,omitempty"`
-	URL         string `json:"url,omitempty"`
-	Digest      string `json:"digest,omitempty"`
-	Type        string `json:"type,omitempty"`
+	Path        string   `json:"path"`
+	Name        string   `json:"name,omitempty"`
+	Description string   `json:"description,omitempty"`
+	Risky       []string `json:"risky,omitempty"`
+	Error       string   `json:"error,omitempty"`
+	URL         string   `json:"url,omitempty"`
+	Digest      string   `json:"digest,omitempty"`
+	Type        string   `json:"type,omitempty"`
 }
 
 // Unchanged is true when the scanned skills are the ones the commit the
@@ -138,9 +138,11 @@ type skillScan struct {
 // scanTarget is what one berth skills scan reads: a repository at Ref
 // over Paths (the whole tree when one is the root), or a website's index
 // (Kind well-known, no Ref or Paths), compared with Since when it is set.
+// With a Format it is berth subagents scan, reading that format's
+// definitions instead.
 type scanTarget struct {
-	Kind, Repo, Ref, Since string
-	Paths                  []string
+	Kind, Format, Repo, Ref, Since string
+	Paths                          []string
 }
 
 // sourceScan is source src at ref (its own when empty), compared with
@@ -149,12 +151,13 @@ func sourceScan(src config.Source, ref, since string) scanTarget {
 	if src.Kind == config.KindWellKnown {
 		return scanTarget{Kind: src.Kind, Repo: src.Repo, Since: since}
 	}
-	return scanTarget{Repo: src.Repo, Ref: cmp.Or(ref, src.Ref), Since: since, Paths: []string{src.Path}}
+	return scanTarget{Format: src.Format, Repo: src.Repo, Ref: cmp.Or(ref, src.Ref), Since: since, Paths: []string{src.Path}}
 }
 
-// scanJob runs berth skills scan as agent over t, then save with its answer.
-func (b *Broker) scanJob(verb string, t scanTarget, save func(skillScan) (json.RawMessage, error)) (int, any) {
-	return b.cliJob(verb, skillsGroup, scanArgs(t), skillScanTimeout, func(_ context.Context, _ io.Writer, stdout []byte) (json.RawMessage, error) {
+// scanJob runs the scan of t as agent in sec's group, then save with its
+// answer.
+func (b *Broker) scanJob(sec section, verb string, t scanTarget, save func(skillScan) (json.RawMessage, error)) (int, any) {
+	return b.cliJob(verb, sec.group, scanArgs(t), skillScanTimeout, func(_ context.Context, _ io.Writer, stdout []byte) (json.RawMessage, error) {
 		res, err := parseScan(stdout)
 		if err != nil {
 			return nil, err
@@ -163,9 +166,13 @@ func (b *Broker) scanJob(verb string, t scanTarget, save func(skillScan) (json.R
 	})
 }
 
-// scanArgs is berth skills scan over t.
+// scanArgs is berth skills scan over t, or berth subagents scan when t
+// has a format.
 func scanArgs(t scanTarget) []string {
 	args := []string{"skills", "scan", "--json"}
+	if t.Format != "" {
+		args = []string{"subagents", "scan", "--json", "--format", t.Format}
+	}
 	if t.Kind != config.KindGit {
 		args = append(args, "--kind", t.Kind)
 	}
@@ -184,12 +191,20 @@ func scanArgs(t scanTarget) []string {
 	return args
 }
 
+// parseScan reads either scan's answer; a subagents scan's rows become
+// Skills.
 func parseScan(stdout []byte) (skillScan, error) {
-	var res skillScan
-	if err := json.Unmarshal(stdout, &res); err != nil || res.Commit == "" {
-		return skillScan{}, &fieldError{Code: "bad_output", Message: "berth skills scan printed no result"}
+	var res struct {
+		skillScan
+		Subagents []scanRow `json:"subagents"`
 	}
-	return res, nil
+	if err := json.Unmarshal(stdout, &res); err != nil || res.Commit == "" {
+		return skillScan{}, &fieldError{Code: "bad_output", Message: "berth scan printed no result"}
+	}
+	if res.Subagents != nil {
+		res.Skills = res.Subagents
+	}
+	return res.skillScan, nil
 }
 
 // scanNow runs berth skills scan as agent inside a job, its stderr in log.
@@ -284,55 +299,57 @@ func fieldFailure(err error) json.RawMessage {
 	return raw
 }
 
-// skillsVendorResolve settles a vendored skill that local edits stopped,
-// through berth skills vendor as agent. Overwrite then syncs, which
-// replaces or removes the copy; release then drops the workspace from the
-// attachment, leaving the files as the user's.
-func (b *Broker) skillsVendorResolve(_ context.Context, body []byte) (int, any) {
-	var in struct {
-		Source    string `json:"source"`
-		Name      string `json:"name"`
-		Workspace string `json:"workspace"`
-		Action    string `json:"action"`
-	}
-	if err := decode(body, &in); err != nil {
-		return badRequest(err)
-	}
-	if code, v, ok := b.normalMode(); !ok {
-		return code, v
-	}
-	switch {
-	case in.Action != "overwrite" && in.Action != "release":
-		return rejectJob(&fieldError{Code: "invalid_request", Field: "action", Message: "The action must be overwrite or release"})
-	case !config.WorkspaceIDPattern.MatchString(in.Source) || !config.SkillIDPattern.MatchString(in.Name):
-		return rejectJob(&fieldError{Code: "invalid_request", Field: "name", Message: "Name a source and one of its skills"})
-	}
-	if cur, _, _ := b.snapshot(); cur.Workspaces[in.Workspace].Path == "" {
-		return fail(http.StatusNotFound, "unknown_workspace", "No workspace named %s", in.Workspace)
-	}
-	args := []string{"skills", "vendor", "--json", "--workspace", in.Workspace, "--key", in.Source + "/" + in.Name, "--action", in.Action}
-	return b.cliJob("skills.vendor.resolve", skillsGroup, args, b.syncTimeout(), func(context.Context, io.Writer, []byte) (json.RawMessage, error) {
-		res := map[string]any{"action": in.Action, "workspace": in.Workspace, "name": in.Name, "changed": false}
-		if in.Action == "overwrite" {
-			b.startSkillsSync()
+// vendorResolve settles a vendored skill or definition of sec that local
+// edits stopped, through berth skills|subagents vendor as agent.
+// Overwrite then syncs, which replaces or removes the copy; release then
+// drops the workspace from the attachment, leaving the files as the
+// user's.
+func (b *Broker) vendorResolve(sec section) verbFunc {
+	return func(_ context.Context, body []byte) (int, any) {
+		var in struct {
+			Source    string `json:"source"`
+			Name      string `json:"name"`
+			Workspace string `json:"workspace"`
+			Action    string `json:"action"`
+		}
+		if err := decode(body, &in); err != nil {
+			return badRequest(err)
+		}
+		if code, v, ok := b.normalMode(); !ok {
+			return code, v
+		}
+		switch {
+		case in.Action != "overwrite" && in.Action != "release":
+			return rejectJob(&fieldError{Code: "invalid_request", Field: "action", Message: "The action must be overwrite or release"})
+		case !config.WorkspaceIDPattern.MatchString(in.Source) || !config.SkillIDPattern.MatchString(in.Name):
+			return rejectJob(&fieldError{Code: "invalid_request", Field: "name", Message: "Name a source and one of its " + sec.plural})
+		}
+		if cur, _, _ := b.snapshot(); cur.Workspaces[in.Workspace].Path == "" {
+			return fail(http.StatusNotFound, "unknown_workspace", "No workspace named %s", in.Workspace)
+		}
+		args := []string{sec.key, "vendor", "--json", "--workspace", in.Workspace, "--key", in.Source + "/" + in.Name, "--action", in.Action}
+		return b.cliJob(sec.key+".vendor.resolve", sec.group, args, b.syncTimeout(), func(context.Context, io.Writer, []byte) (json.RawMessage, error) {
+			res := map[string]any{"action": in.Action, "workspace": in.Workspace, "name": in.Name, "changed": false}
+			if in.Action == "overwrite" {
+				sec.sync(b)
+				return json.Marshal(res)
+			}
+			next, changed, err := b.applyPatch(func(cur config.Config) (map[string]any, error) {
+				a, ok := sec.of(cur)[in.Source].Attached[in.Name]
+				if _, on := a.Workspaces[in.Workspace]; !ok || !on {
+					return nil, nil
+				}
+				var entry any = map[string]any{"workspaces": map[string]any{in.Workspace: nil}}
+				if a.Agents != nil && len(a.Agents) == 0 && len(a.Workspaces) == 1 {
+					entry = nil // it reached nothing else
+				}
+				return sec.patch(map[string]any{in.Source: map[string]any{"attached": map[string]any{in.Name: entry}}}), nil
+			})
+			if err != nil {
+				return nil, err
+			}
+			res["changed"], res["revision"] = changed, next.Revision
 			return json.Marshal(res)
-		}
-		next, changed, err := b.applyPatch(func(cur config.Config) (map[string]any, error) {
-			a, ok := cur.Skills.Sources[in.Source].Attached[in.Name]
-			if _, on := a.Workspaces[in.Workspace]; !ok || !on {
-				return nil, nil
-			}
-			var entry any = map[string]any{"workspaces": map[string]any{in.Workspace: nil}}
-			if a.Agents != nil && len(a.Agents) == 0 && len(a.Workspaces) == 1 {
-				entry = nil // it reached nothing else
-			}
-			return map[string]any{"skills": map[string]any{"sources": map[string]any{
-				in.Source: map[string]any{"attached": map[string]any{in.Name: entry}}}}}, nil
 		})
-		if err != nil {
-			return nil, err
-		}
-		res["changed"], res["revision"] = changed, next.Revision
-		return json.Marshal(res)
-	})
+	}
 }

@@ -7,8 +7,13 @@ import (
 	"github.com/berth-ai/berth/internal/subagents"
 )
 
-// subagentsSyncGroup serializes subagents.sync runs.
-const subagentsSyncGroup = "subagents-sync"
+const (
+	// subagentsSyncGroup serializes subagents.sync runs; the
+	// subagents.sources verbs use subagentsGroup, so a scan can run
+	// during a sync.
+	subagentsSyncGroup = "subagents-sync"
+	subagentsGroup     = "subagents"
+)
 
 func sameSubagents(a, b config.Subagents) bool { return reflect.DeepEqual(a, b) }
 

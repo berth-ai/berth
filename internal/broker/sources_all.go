@@ -15,20 +15,26 @@ import (
 	"github.com/berth-ai/berth/internal/config"
 )
 
-// maxBulkSources bounds one skills.sources.update_all.
+// maxBulkSources bounds one sources.update_all.
 const maxBulkSources = 256
 
-// sourceCheck is one source in skills.sources.check's answer: what moving
+// sourceCheck is one source in a sources.check answer: what moving
 // it to the newest commit of its ref changes, or why the scan failed.
 type sourceCheck struct {
 	sourceDiff
 	Error *fieldError `json:"error,omitempty"`
 }
 
-// skillsSourcesCheck scans every source at its ref, one after another in
+// sourcesCheck scans every source of sec at its ref, one after another in
 // one job, and answers each one's preview. A source whose folder holds
 // the same files at the new commit is up to date. It changes nothing.
-func (b *Broker) skillsSourcesCheck(_ context.Context, body []byte) (int, any) {
+func (b *Broker) sourcesCheck(sec section) verbFunc {
+	return func(_ context.Context, body []byte) (int, any) {
+		return b.checkSources(sec, body)
+	}
+}
+
+func (b *Broker) checkSources(sec section, body []byte) (int, any) {
 	var in struct{}
 	if err := decode(body, &in); err != nil {
 		return badRequest(err)
@@ -37,9 +43,9 @@ func (b *Broker) skillsSourcesCheck(_ context.Context, body []byte) (int, any) {
 		return code, v
 	}
 	cur, _, _ := b.snapshot()
-	sources := cur.Skills.Sources
-	shown := []string{b.Home.Berth, "skills", "scan", "--json"}
-	return b.bulkJob("skills.sources.check", shown, func(ctx context.Context, out io.Writer) (int, json.RawMessage, error) {
+	sources := sec.of(cur)
+	shown := []string{b.Home.Berth, sec.key, "scan", "--json"}
+	return b.bulkJob(sec, sec.key+".sources.check", shown, func(ctx context.Context, out io.Writer) (int, json.RawMessage, error) {
 		res := []sourceCheck{}
 		for _, id := range slices.Sorted(maps.Keys(sources)) {
 			src := sources[id]
@@ -50,7 +56,7 @@ func (b *Broker) skillsSourcesCheck(_ context.Context, body []byte) (int, any) {
 				res = append(res, sourceCheck{sourceDiff: emptyDiff(id, src), Error: asFieldError(err)})
 				continue
 			}
-			res = append(res, sourceCheck{sourceDiff: previewDiff(id, src, src.Ref, s)})
+			res = append(res, sourceCheck{sourceDiff: previewDiff(sec, id, src, src.Ref, s)})
 		}
 		raw, err := json.Marshal(map[string]any{"sources": res})
 		return 0, raw, err
@@ -71,7 +77,7 @@ func asFieldError(err error) *fieldError {
 	return &fieldError{Code: "scan_failed", Message: err.Error()}
 }
 
-// bulkUpdate is one source a skills.sources.update_all moves: the ref and
+// bulkUpdate is one source a sources.update_all moves: the ref and
 // commit its check reported.
 type bulkUpdate struct {
 	ID     string `json:"id"`
@@ -79,19 +85,25 @@ type bulkUpdate struct {
 	Commit string `json:"commit"`
 }
 
-// bulkFailure is a source skills.sources.update_all left as it was.
+// bulkFailure is a source a sources.update_all left as it was.
 type bulkFailure struct {
 	ID      string `json:"id"`
 	Code    string `json:"code"`
 	Message string `json:"message"`
 }
 
-// skillsSourcesUpdateAll moves each listed source to the commit its check
-// reported, in one job and one config change, so the skills sync runs
+// sourcesUpdateAll moves each listed source of sec to the commit its
+// check reported, in one job and one config change, so the converger runs
 // once. A source that fails to scan, or that was removed or changed since
 // the check, stays as it was; the others still move, and the job fails
 // naming them.
-func (b *Broker) skillsSourcesUpdateAll(_ context.Context, body []byte) (int, any) {
+func (b *Broker) sourcesUpdateAll(sec section) verbFunc {
+	return func(_ context.Context, body []byte) (int, any) {
+		return b.updateAllSources(sec, body)
+	}
+}
+
+func (b *Broker) updateAllSources(sec section, body []byte) (int, any) {
 	var in struct {
 		Updates []bulkUpdate `json:"updates"`
 	}
@@ -108,7 +120,7 @@ func (b *Broker) skillsSourcesUpdateAll(_ context.Context, body []byte) (int, an
 	cur, _, _ := b.snapshot()
 	srcs := map[string]config.Source{}
 	for _, u := range in.Updates {
-		src, ok := cur.Skills.Sources[u.ID]
+		src, ok := sec.of(cur)[u.ID]
 		switch _, dup := srcs[u.ID]; {
 		case !ok:
 			return fail(http.StatusNotFound, "unknown_source", "No source named %s", u.ID)
@@ -122,8 +134,8 @@ func (b *Broker) skillsSourcesUpdateAll(_ context.Context, body []byte) (int, an
 		}
 		srcs[u.ID] = src
 	}
-	shown := []string{b.Home.Berth, "skills", "scan", "--json"}
-	return b.bulkJob("skills.sources.update_all", shown, func(ctx context.Context, out io.Writer) (int, json.RawMessage, error) {
+	shown := []string{b.Home.Berth, sec.key, "scan", "--json"}
+	return b.bulkJob(sec, sec.key+".sources.update_all", shown, func(ctx context.Context, out io.Writer) (int, json.RawMessage, error) {
 		failed := []bulkFailure{}
 		failOf := func(id string, err error) {
 			fe := asFieldError(err)
@@ -159,11 +171,11 @@ func (b *Broker) skillsSourcesUpdateAll(_ context.Context, body []byte) (int, an
 					continue
 				}
 				src := srcs[u.ID]
-				if now := cur.Skills.Sources[u.ID]; now.Ref != src.Ref {
+				if now := sec.of(cur)[u.ID]; now.Ref != src.Ref {
 					failOf(u.ID, &fieldError{Code: "unknown_source", Message: fmt.Sprintf("The source %s was removed or changed meanwhile; try again", u.ID)})
 					continue
 				}
-				p, missing, err := sourceUpdate(cur, u.ID, src, src.Ref, s)
+				p, missing, err := sourceUpdate(sec, cur, u.ID, src, src.Ref, s)
 				switch {
 				case err != nil:
 					failOf(u.ID, err)
@@ -171,13 +183,13 @@ func (b *Broker) skillsSourcesUpdateAll(_ context.Context, body []byte) (int, an
 					unchanged = append(unchanged, u.ID)
 				default:
 					patch[u.ID] = p
-					updated = append(updated, moved{ID: u.ID, From: cur.Skills.Sources[u.ID].Commit, Commit: s.Commit, Missing: missing})
+					updated = append(updated, moved{ID: u.ID, From: sec.of(cur)[u.ID].Commit, Commit: s.Commit, Missing: missing})
 				}
 			}
 			if len(patch) == 0 {
 				return nil, nil
 			}
-			return map[string]any{"skills": map[string]any{"sources": patch}}, nil
+			return sec.patch(patch), nil
 		})
 		if err != nil {
 			fmt.Fprintf(out, "error: %v\n", err)
@@ -200,9 +212,9 @@ func (b *Broker) skillsSourcesUpdateAll(_ context.Context, body []byte) (int, an
 	})
 }
 
-// bulkJob starts work as job verb in the skills group.
-func (b *Broker) bulkJob(verb string, shown []string, work Work) (int, any) {
-	job, err := b.Jobs.Start(verb, skillsGroup, shown, work)
+// bulkJob starts work as job verb in sec's group.
+func (b *Broker) bulkJob(sec section, verb string, shown []string, work Work) (int, any) {
+	job, err := b.Jobs.Start(verb, sec.group, shown, work)
 	if errors.Is(err, ErrJobRunning) {
 		return fail(http.StatusConflict, "job_running", "%v", err)
 	}

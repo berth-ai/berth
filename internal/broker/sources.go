@@ -17,21 +17,53 @@ import (
 	"github.com/berth-ai/berth/internal/config"
 )
 
-// foundOf turns a scan into found rows: valid skills by name, broken ones
-// by their folder's name made into an id ("root" at the repository root),
-// suffixed when that is taken.
-func foundOf(rows []scanRow) map[string]config.Found {
+// section is the config section a source verb works on: skills, whose
+// sources hold skill folders, or subagents, whose sources hold definition
+// files of one format.
+type section struct {
+	key    string // the config key, berth command and verb prefix
+	unit   string // what one found row is, in messages
+	plural string
+	group  string // the job group of its source verbs
+	path   string // an example path, in messages
+	of     func(config.Config) map[string]config.Source
+	sync   func(*Broker)
+}
+
+var (
+	skillsSec = section{key: "skills", unit: "skill", plural: "skills", group: skillsGroup, path: "skills/pdf",
+		of: func(c config.Config) map[string]config.Source { return c.Skills.Sources }, sync: (*Broker).startSkillsSync}
+	subagentsSec = section{key: "subagents", unit: "definition", plural: "definitions", group: subagentsGroup, path: ".claude/agents",
+		of: func(c config.Config) map[string]config.Source { return c.Subagents.Sources }, sync: (*Broker).startSubagentsSync}
+)
+
+func (sec section) subagents() bool { return sec.key == subagentsSec.key }
+
+// patch is the config merge patch that applies sources to sec.
+func (sec section) patch(sources map[string]any) map[string]any {
+	return map[string]any{sec.key: map[string]any{"sources": sources}}
+}
+
+// foundOf turns a scan into found rows: valid ones by name, broken ones by
+// their folder's name (a definition's file name, up to its first dot) made
+// into an id ("root" at the repository root), suffixed when that is taken.
+func foundOf(sec section, rows []scanRow) map[string]config.Found {
 	out := make(map[string]config.Found, len(rows))
 	for _, r := range rows {
 		if r.Error == "" && r.Name != "" {
-			out[r.Name] = config.Found{Path: r.Path, Description: r.Description, URL: r.URL, Digest: r.Digest, Type: r.Type}
+			out[r.Name] = config.Found{Path: r.Path, Description: r.Description, Risky: r.Risky, URL: r.URL, Digest: r.Digest, Type: r.Type}
 		}
 	}
 	for _, r := range rows {
 		if r.Error == "" && r.Name != "" {
 			continue
 		}
-		base := cmp.Or(config.IDFrom(path.Base(r.Path)), "root")
+		base, noName := path.Base(r.Path), "SKILL.md has no name"
+		if sec.subagents() {
+			base, _, _ = strings.Cut(base, ".")
+			noName = "the definition has no name"
+		}
+		base = cmp.Or(config.IDFrom(base), "root")
 		key := base
 		for n := 2; ; n++ {
 			if _, taken := out[key]; !taken {
@@ -39,7 +71,7 @@ func foundOf(rows []scanRow) map[string]config.Found {
 			}
 			key = config.Suffixed(base, n)
 		}
-		out[key] = config.Found{Path: r.Path, Error: clip(cmp.Or(r.Error, "SKILL.md has no name"), 1024)}
+		out[key] = config.Found{Path: r.Path, Error: clip(cmp.Or(r.Error, noName), 1024)}
 	}
 	return out
 }
@@ -52,39 +84,71 @@ func clip(s string, n int) string {
 	return string([]rune(s)[:n])
 }
 
-// sourceTracking names the source that already tracks repo at ref and
-// path, or "".
-func sourceTracking(cur config.Config, repo, ref, p string) string {
-	for _, id := range slices.Sorted(maps.Keys(cur.Skills.Sources)) {
-		if s := cur.Skills.Sources[id]; s.Repo == repo && s.Ref == ref && s.Path == p {
+// sourceTracking names the source of sources that already tracks repo at
+// ref and path in format (empty for skills), or "".
+func sourceTracking(sources map[string]config.Source, repo, ref, p, format string) string {
+	for _, id := range slices.Sorted(maps.Keys(sources)) {
+		if s := sources[id]; s.Repo == repo && s.Ref == ref && s.Path == p && s.Format == format {
 			return id
 		}
 	}
 	return ""
 }
 
-// checkSourceFields checks a new source's kind, repository, ref and path.
-func checkSourceFields(kind, repo, ref, p string) *fieldError {
-	if field, msg := skillSourceError(kind, repo, ref); field != "" {
+// newSource is what a new source of a section is asked to track.
+type newSource struct {
+	Kind   string `json:"kind"`
+	Format string `json:"format"`
+	Repo   string `json:"repo"`
+	Ref    string `json:"ref"`
+	Path   string `json:"path"`
+}
+
+// check checks a new source's kind, format, repository, ref and path.
+func (n newSource) check(sec section) *fieldError {
+	switch {
+	case sec.subagents() && n.Kind != config.KindGit:
+		return &fieldError{Code: "invalid_request", Field: "kind", Message: "Subagents come only from git repositories"}
+	case sec.subagents() && !slices.Contains(config.SubagentFormats, n.Format):
+		return &fieldError{Code: "invalid_request", Field: "format",
+			Message: "The format must be one of " + strings.Join(config.SubagentFormats, ", ")}
+	case !sec.subagents() && n.Format != "":
+		return &fieldError{Code: "invalid_request", Field: "format", Message: "A skills source has no format"}
+	}
+	if field, msg := skillSourceError(n.Kind, n.Repo, n.Ref); field != "" {
 		return &fieldError{Code: "invalid_request", Field: field, Message: msg}
 	}
-	if kind == config.KindWellKnown && p != "" {
+	if n.Kind == config.KindWellKnown && n.Path != "" {
 		return &fieldError{Code: "invalid_request", Field: "path", Message: "A website has no path"}
 	}
-	if !config.ValidSkillPath(p) {
-		return &fieldError{Code: "invalid_request", Field: "path", Message: skillPathMsg}
+	if !config.ValidSkillPath(n.Path) {
+		return &fieldError{Code: "invalid_request", Field: "path",
+			Message: "The path must be a folder inside the repository, such as " + sec.path}
 	}
 	return nil
 }
 
-// checkNewSource says why a source tracking repo at ref and path, with id
-// (empty means derived), cannot be added to cur.
-func checkNewSource(cur config.Config, repo, ref, p, id string) *fieldError {
-	if other := sourceTracking(cur, repo, ref, p); other != "" {
-		return &fieldError{Code: "source_exists", Field: "repo",
-			Message: fmt.Sprintf("Source %s already tracks this repository at that ref and path", other)}
+// target is the scan of n, at ref when it is set.
+func (n newSource) target(ref string) scanTarget {
+	if n.Kind == config.KindWellKnown {
+		return scanTarget{Kind: n.Kind, Repo: n.Repo}
 	}
-	switch _, taken := cur.Skills.Sources[id]; {
+	return scanTarget{Format: n.Format, Repo: n.Repo, Ref: cmp.Or(ref, n.Ref), Paths: []string{n.Path}}
+}
+
+// checkNewSource says why a source of sec tracking n with repo (a
+// website's index may differ from n.Repo) and id (empty means derived)
+// cannot be added to cur.
+func checkNewSource(sec section, cur config.Config, n newSource, repo, id string) *fieldError {
+	sources := sec.of(cur)
+	if other := sourceTracking(sources, repo, n.Ref, n.Path, n.Format); other != "" {
+		what := "this repository at that ref and path"
+		if sec.subagents() {
+			what += " in that format"
+		}
+		return &fieldError{Code: "source_exists", Field: "repo", Message: fmt.Sprintf("Source %s already tracks %s", other, what)}
+	}
+	switch _, taken := sources[id]; {
 	case id == "":
 	case !config.WorkspaceIDPattern.MatchString(id):
 		return &fieldError{Code: "invalid_request", Field: "id", Message: "The id must be 1 to 64 lowercase letters, digits and dashes"}
@@ -94,10 +158,10 @@ func checkNewSource(cur config.Config, repo, ref, p, id string) *fieldError {
 	return nil
 }
 
-// sourceIDFor derives a free id for a new source: owner-repo for a
-// repository, the host name for a website.
-func sourceIDFor(cur config.Config, kind, repo, ref string) string {
-	return newSourceID(func(id string) bool { _, ok := cur.Skills.Sources[id]; return ok }, kind, repo, ref)
+// sourceIDFor derives a free id for a new source of sources: owner-repo
+// for a repository, the host name for a website.
+func sourceIDFor(sources map[string]config.Source, kind, repo, ref string) string {
+	return newSourceID(func(id string) bool { _, ok := sources[id]; return ok }, kind, repo, ref)
 }
 
 // newSourceID is sourceIDFor with the ids in use given by taken.
@@ -116,17 +180,19 @@ func newSourceID(taken func(string) bool, kind, repo, ref string) string {
 	return config.SourceID(repo, ref, taken)
 }
 
-// diffRow is one skill a preview reports; a moved row's From is the old path.
+// diffRow is one skill or definition a preview reports; a moved row's
+// From is the old path.
 type diffRow struct {
-	Name        string `json:"name"`
-	Path        string `json:"path"`
-	From        string `json:"from,omitempty"`
-	Description string `json:"description,omitempty"`
-	Error       string `json:"error,omitempty"`
-	Attached    bool   `json:"attached"`
+	Name        string   `json:"name"`
+	Path        string   `json:"path"`
+	From        string   `json:"from,omitempty"`
+	Description string   `json:"description,omitempty"`
+	Risky       []string `json:"risky,omitempty"`
+	Error       string   `json:"error,omitempty"`
+	Attached    bool     `json:"attached"`
 }
 
-// sourceDiff is skills.sources.preview's answer for an existing source.
+// sourceDiff is the sources.preview answer for an existing source.
 type sourceDiff struct {
 	ID        string    `json:"id"`
 	Ref       string    `json:"ref"`
@@ -144,7 +210,7 @@ func diffFound(src config.Source, next map[string]config.Found) (added, removed,
 	added, removed, moved, described = []diffRow{}, []diffRow{}, []diffRow{}, []diffRow{}
 	row := func(name string, f config.Found) diffRow {
 		_, att := src.Attached[name]
-		return diffRow{Name: name, Path: f.Path, Description: f.Description, Error: f.Error, Attached: att}
+		return diffRow{Name: name, Path: f.Path, Description: f.Description, Risky: f.Risky, Error: f.Error, Attached: att}
 	}
 	for _, name := range slices.Sorted(maps.Keys(next)) {
 		n, r := next[name], row(name, next[name])
@@ -154,7 +220,7 @@ func diffFound(src config.Source, next map[string]config.Found) (added, removed,
 		case o.Path != n.Path:
 			r.From = o.Path
 			moved = append(moved, r)
-		case o.Description != n.Description || o.Error != n.Error:
+		case o.Description != n.Description || o.Error != n.Error || !slices.Equal(o.Risky, n.Risky):
 			described = append(described, r)
 		}
 	}
@@ -166,64 +232,64 @@ func diffFound(src config.Source, next map[string]config.Found) (added, removed,
 	return added, removed, moved, described
 }
 
-func (b *Broker) skillsSourcesPreview(_ context.Context, body []byte) (int, any) {
-	var in struct {
-		ID   string `json:"id"`
-		Kind string `json:"kind"`
-		Repo string `json:"repo"`
-		Ref  string `json:"ref"`
-		Path string `json:"path"`
-	}
-	if err := decode(body, &in); err != nil {
-		return badRequest(err)
-	}
-	if code, v, ok := b.normalMode(); !ok {
-		return code, v
-	}
-	if in.ID == "" {
-		if fe := checkSourceFields(in.Kind, in.Repo, in.Ref, in.Path); fe != nil {
-			return rejectJob(fe)
+func (b *Broker) sourcesPreview(sec section) verbFunc {
+	verb := sec.key + ".sources.preview"
+	return func(_ context.Context, body []byte) (int, any) {
+		var in struct {
+			newSource
+			ID string `json:"id"`
 		}
-		t := scanTarget{Kind: in.Kind, Repo: in.Repo, Ref: in.Ref, Paths: []string{in.Path}}
-		if in.Kind == config.KindWellKnown {
-			t.Ref, t.Paths = "", nil
+		if err := decode(body, &in); err != nil {
+			return badRequest(err)
 		}
-		return b.scanJob("skills.sources.preview", t, func(s skillScan) (json.RawMessage, error) {
-			now, _, _ := b.snapshot()
-			repo := cmp.Or(s.Index, in.Repo)
-			return json.Marshal(map[string]any{"commit": s.Commit, "found": foundOf(s.Skills), "index": s.Index,
-				"id": sourceIDFor(now, in.Kind, repo, in.Ref), "exists": sourceTracking(now, repo, in.Ref, in.Path)})
+		if code, v, ok := b.normalMode(); !ok {
+			return code, v
+		}
+		if in.ID == "" {
+			if fe := in.check(sec); fe != nil {
+				return rejectJob(fe)
+			}
+			return b.scanJob(sec, verb, in.target(""), func(s skillScan) (json.RawMessage, error) {
+				now, _, _ := b.snapshot()
+				repo := cmp.Or(s.Index, in.Repo)
+				res := map[string]any{"commit": s.Commit, "found": foundOf(sec, s.Skills), "index": s.Index,
+					"id": sourceIDFor(sec.of(now), in.Kind, repo, in.Ref), "exists": sourceTracking(sec.of(now), repo, in.Ref, in.Path, in.Format)}
+				if sec.subagents() {
+					res["format"] = in.Format
+				}
+				return json.Marshal(res)
+			})
+		}
+		cur, _, _ := b.snapshot()
+		src, ok := sec.of(cur)[in.ID]
+		switch {
+		case !ok:
+			return fail(http.StatusNotFound, "unknown_source", "No source named %s", in.ID)
+		case in.Repo != "" || in.Path != "" || in.Kind != "" || in.Format != "":
+			return badRequest(errors.New("a preview of an existing source takes only id and ref"))
+		}
+		ref := cmp.Or(in.Ref, src.Ref)
+		switch {
+		case src.Kind == config.KindWellKnown && in.Ref != "":
+			return rejectJob(&fieldError{Code: "invalid_request", Field: "ref", Message: "A website has no ref"})
+		case src.Kind != config.KindWellKnown && !config.ValidGitRef(ref):
+			return rejectJob(&fieldError{Code: "invalid_request", Field: "ref", Message: "The ref must be a branch, tag or commit"})
+		}
+		return b.scanJob(sec, verb, sourceScan(src, ref, src.Commit), func(s skillScan) (json.RawMessage, error) {
+			return json.Marshal(previewDiff(sec, in.ID, src, ref, s))
 		})
 	}
-	cur, _, _ := b.snapshot()
-	src, ok := cur.Skills.Sources[in.ID]
-	switch {
-	case !ok:
-		return fail(http.StatusNotFound, "unknown_source", "No source named %s", in.ID)
-	case in.Repo != "" || in.Path != "" || in.Kind != "":
-		return badRequest(errors.New("a preview of an existing source takes only id and ref"))
-	}
-	ref := cmp.Or(in.Ref, src.Ref)
-	switch {
-	case src.Kind == config.KindWellKnown && in.Ref != "":
-		return rejectJob(&fieldError{Code: "invalid_request", Field: "ref", Message: "A website has no ref"})
-	case src.Kind != config.KindWellKnown && !config.ValidGitRef(ref):
-		return rejectJob(&fieldError{Code: "invalid_request", Field: "ref", Message: "The ref must be a branch, tag or commit"})
-	}
-	return b.scanJob("skills.sources.preview", sourceScan(src, ref, src.Commit), func(s skillScan) (json.RawMessage, error) {
-		return json.Marshal(previewDiff(in.ID, src, ref, s))
-	})
 }
 
 // previewDiff is what moving source id to ref, scanned as s, changes. A
 // new commit of the same ref whose folder holds the same files changes
 // nothing: the source stays at its commit.
-func previewDiff(id string, src config.Source, ref string, s skillScan) sourceDiff {
+func previewDiff(sec section, id string, src config.Source, ref string, s skillScan) sourceDiff {
 	if s.Unchanged && ref == src.Ref {
 		s.Commit = src.Commit
 	}
 	d := sourceDiff{ID: id, Ref: ref, From: src.Commit, Commit: s.Commit, Changed: s.Commit != src.Commit || ref != src.Ref}
-	next := foundOf(s.Skills)
+	next := foundOf(sec, s.Skills)
 	if s.Commit == src.Commit {
 		next = src.Found
 	}
@@ -231,92 +297,105 @@ func previewDiff(id string, src config.Source, ref string, s skillScan) sourceDi
 	return d
 }
 
-func (b *Broker) skillsSourcesAdd(_ context.Context, body []byte) (int, any) {
-	var in struct {
-		Kind      string `json:"kind"`
-		Repo      string `json:"repo"`
-		Ref       string `json:"ref"`
-		Path      string `json:"path"`
-		ID        string `json:"id"`
-		Commit    string `json:"commit"`
-		AttachAll bool   `json:"attach_all"`
-	}
-	if err := decode(body, &in); err != nil {
-		return badRequest(err)
-	}
-	if fe := checkSourceFields(in.Kind, in.Repo, in.Ref, in.Path); fe != nil {
-		return rejectJob(fe)
-	}
-	if in.Commit != "" && !config.ValidPin(in.Kind, in.Commit) {
-		return rejectJob(&fieldError{Code: "invalid_request", Field: "commit", Message: "Find the skills again; the scanned commit is missing"})
-	}
-	if code, v, ok := b.normalMode(); !ok {
-		return code, v
-	}
-	cur, _, _ := b.snapshot()
-	if fe := checkNewSource(cur, in.Repo, in.Ref, in.Path, in.ID); fe != nil {
-		return rejectJob(fe)
-	}
-	t := scanTarget{Repo: in.Repo, Ref: cmp.Or(in.Commit, in.Ref), Paths: []string{in.Path}}
-	if in.Kind == config.KindWellKnown {
-		t = scanTarget{Kind: in.Kind, Repo: in.Repo}
-	}
-	return b.scanJob("skills.sources.add", t, func(s skillScan) (json.RawMessage, error) {
-		if in.Commit != "" {
-			if err := pinnedScan(in.Kind, in.Commit, s); err != nil {
-				return nil, err
-			}
+// sourcesAdd scans a new source of sec and adds it. With attach_all it
+// attaches every valid row another source does not already give; a
+// definition that sets risky keys is attached only with accept_risky,
+// and is otherwise listed in held.
+func (b *Broker) sourcesAdd(sec section) verbFunc {
+	return func(_ context.Context, body []byte) (int, any) {
+		var in struct {
+			newSource
+			ID          string `json:"id"`
+			Commit      string `json:"commit"`
+			AttachAll   bool   `json:"attach_all"`
+			AcceptRisky bool   `json:"accept_risky"`
 		}
-		found := foundOf(s.Skills)
-		repo := cmp.Or(s.Index, in.Repo) // a website's source keeps the index it read
-		id, attached, skipped := in.ID, []string{}, []string{}
-		next, _, err := b.applyPatch(func(cur config.Config) (map[string]any, error) {
-			if fe := checkNewSource(cur, repo, in.Ref, in.Path, in.ID); fe != nil {
-				return nil, fe
-			}
-			id = cmp.Or(in.ID, sourceIDFor(cur, in.Kind, repo, in.Ref))
-			att := map[string]any{}
-			for _, name := range slices.Sorted(maps.Keys(found)) {
-				switch other, _ := config.ProviderOf(cur.Skills.Sources, name, nil, ""); {
-				case !in.AttachAll || !found[name].Valid():
-				case other != "":
-					skipped = append(skipped, name)
-				default:
-					att[name] = map[string]any{} // the template: enabled, every agent
-					attached = append(attached, name)
+		if err := decode(body, &in); err != nil {
+			return badRequest(err)
+		}
+		if fe := in.check(sec); fe != nil {
+			return rejectJob(fe)
+		}
+		if in.Commit != "" && !config.ValidPin(in.Kind, in.Commit) {
+			return rejectJob(&fieldError{Code: "invalid_request", Field: "commit", Message: "Find the " + sec.plural + " again; the scanned commit is missing"})
+		}
+		if code, v, ok := b.normalMode(); !ok {
+			return code, v
+		}
+		cur, _, _ := b.snapshot()
+		if fe := checkNewSource(sec, cur, in.newSource, in.Repo, in.ID); fe != nil {
+			return rejectJob(fe)
+		}
+		return b.scanJob(sec, sec.key+".sources.add", in.target(in.Commit), func(s skillScan) (json.RawMessage, error) {
+			if in.Commit != "" {
+				if err := pinnedScan(in.Kind, in.Commit, s); err != nil {
+					return nil, err
 				}
 			}
-			src := map[string]any{"repo": repo, "ref": in.Ref, "path": in.Path, "commit": s.Commit, "found": found, "attached": att}
-			if in.Kind != config.KindGit {
-				src["kind"] = in.Kind
+			found := foundOf(sec, s.Skills)
+			repo := cmp.Or(s.Index, in.Repo) // a website's source keeps the index it read
+			id, attached, skipped, held := in.ID, []string{}, []string{}, []string{}
+			next, _, err := b.applyPatch(func(cur config.Config) (map[string]any, error) {
+				attached, skipped, held = attached[:0], skipped[:0], held[:0]
+				if fe := checkNewSource(sec, cur, in.newSource, repo, in.ID); fe != nil {
+					return nil, fe
+				}
+				id = cmp.Or(in.ID, sourceIDFor(sec.of(cur), in.Kind, repo, in.Ref))
+				att := map[string]any{}
+				for _, name := range slices.Sorted(maps.Keys(found)) {
+					switch other, _ := config.ProviderOf(sec.of(cur), name, nil, ""); {
+					case !in.AttachAll || !found[name].Valid():
+					case other != "":
+						skipped = append(skipped, name)
+					case len(found[name].Risky) > 0 && !in.AcceptRisky:
+						held = append(held, name)
+					default:
+						att[name] = map[string]any{} // the template: enabled, every agent
+						attached = append(attached, name)
+					}
+				}
+				src := map[string]any{"repo": repo, "ref": in.Ref, "path": in.Path, "commit": s.Commit, "found": found, "attached": att}
+				if in.Kind != config.KindGit {
+					src["kind"] = in.Kind
+				}
+				if in.Format != "" {
+					src["format"] = in.Format
+				}
+				return sec.patch(map[string]any{id: src}), nil
+			})
+			if err != nil {
+				return nil, err
 			}
-			return map[string]any{"skills": map[string]any{"sources": map[string]any{id: src}}}, nil
+			res := map[string]any{"id": id, "commit": s.Commit, "attached": attached, "skipped": skipped,
+				"changed": true, "revision": next.Revision}
+			if sec.subagents() {
+				res["held"] = held
+			}
+			return json.Marshal(res)
 		})
-		if err != nil {
-			return nil, err
-		}
-		return json.Marshal(map[string]any{"id": id, "commit": s.Commit, "attached": attached, "skipped": skipped,
-			"changed": true, "revision": next.Revision})
-	})
+	}
 }
 
-// checkAttachments refuses a new attachment whose name is not a valid
-// found row of its source. An existing one stays even after an update
-// dropped its row; it is missing then.
+// checkAttachments refuses a new skill or subagent attachment whose name
+// is not a valid found row of its source. An existing one stays even
+// after an update dropped its row; it is missing then.
 func checkAttachments(cur, next config.Config) error {
 	var fields []config.FieldError
-	for _, id := range slices.Sorted(maps.Keys(next.Skills.Sources)) {
-		src := next.Skills.Sources[id]
-		for _, name := range slices.Sorted(maps.Keys(src.Attached)) {
-			if _, had := cur.Skills.Sources[id].Attached[name]; had {
-				continue
-			}
-			field := "skills.sources." + id + ".attached." + name
-			switch f, ok := src.Found[name]; {
-			case !ok:
-				fields = append(fields, config.FieldError{Field: field, Message: fmt.Sprintf("%s has no skill named %s; update the source first", id, name)})
-			case !f.Valid():
-				fields = append(fields, config.FieldError{Field: field, Message: fmt.Sprintf("%s can't be attached: %s", name, f.Error)})
+	for _, sec := range []section{skillsSec, subagentsSec} {
+		was, now := sec.of(cur), sec.of(next)
+		for _, id := range slices.Sorted(maps.Keys(now)) {
+			src := now[id]
+			for _, name := range slices.Sorted(maps.Keys(src.Attached)) {
+				if _, had := was[id].Attached[name]; had {
+					continue
+				}
+				field := sec.key + ".sources." + id + ".attached." + name
+				switch f, ok := src.Found[name]; {
+				case !ok:
+					fields = append(fields, config.FieldError{Field: field, Message: fmt.Sprintf("%s has no %s named %s; update the source first", id, sec.unit, name)})
+				case !f.Valid():
+					fields = append(fields, config.FieldError{Field: field, Message: fmt.Sprintf("%s can't be attached: %s", name, f.Error)})
+				}
 			}
 		}
 	}
@@ -326,65 +405,67 @@ func checkAttachments(cur, next config.Config) error {
 	return &config.ValidationError{Fields: fields}
 }
 
-func (b *Broker) skillsSourcesUpdate(_ context.Context, body []byte) (int, any) {
-	var in struct {
-		ID     string `json:"id"`
-		Ref    string `json:"ref"`
-		Commit string `json:"commit"`
-	}
-	if err := decode(body, &in); err != nil {
-		return badRequest(err)
-	}
-	if code, v, ok := b.normalMode(); !ok {
-		return code, v
-	}
-	cur, _, _ := b.snapshot()
-	src, ok := cur.Skills.Sources[in.ID]
-	if !ok {
-		return fail(http.StatusNotFound, "unknown_source", "No source named %s", in.ID)
-	}
-	if !config.ValidPin(src.Kind, in.Commit) {
-		return rejectJob(&fieldError{Code: "invalid_request", Field: "commit", Message: "Preview the update again; the commit is missing"})
-	}
-	ref := cmp.Or(in.Ref, src.Ref)
-	switch {
-	case src.Kind == config.KindWellKnown && in.Ref != "":
-		return rejectJob(&fieldError{Code: "invalid_request", Field: "ref", Message: "A website has no ref"})
-	case src.Kind != config.KindWellKnown && !config.ValidGitRef(ref):
-		return rejectJob(&fieldError{Code: "invalid_request", Field: "ref", Message: "The ref must be a branch, tag or commit"})
-	}
-	return b.scanJob("skills.sources.update", sourceScan(src, in.Commit, ""), func(s skillScan) (json.RawMessage, error) {
-		if err := pinnedScan(src.Kind, in.Commit, s); err != nil {
-			return nil, err
+func (b *Broker) sourcesUpdate(sec section) verbFunc {
+	return func(_ context.Context, body []byte) (int, any) {
+		var in struct {
+			ID     string `json:"id"`
+			Ref    string `json:"ref"`
+			Commit string `json:"commit"`
 		}
-		missing := []string{}
-		next, changed, err := b.applyPatch(func(cur config.Config) (map[string]any, error) {
-			patch, m, err := sourceUpdate(cur, in.ID, src, ref, s)
-			if m != nil {
-				missing = m
-			}
-			if err != nil || patch == nil {
+		if err := decode(body, &in); err != nil {
+			return badRequest(err)
+		}
+		if code, v, ok := b.normalMode(); !ok {
+			return code, v
+		}
+		cur, _, _ := b.snapshot()
+		src, ok := sec.of(cur)[in.ID]
+		if !ok {
+			return fail(http.StatusNotFound, "unknown_source", "No source named %s", in.ID)
+		}
+		if !config.ValidPin(src.Kind, in.Commit) {
+			return rejectJob(&fieldError{Code: "invalid_request", Field: "commit", Message: "Preview the update again; the commit is missing"})
+		}
+		ref := cmp.Or(in.Ref, src.Ref)
+		switch {
+		case src.Kind == config.KindWellKnown && in.Ref != "":
+			return rejectJob(&fieldError{Code: "invalid_request", Field: "ref", Message: "A website has no ref"})
+		case src.Kind != config.KindWellKnown && !config.ValidGitRef(ref):
+			return rejectJob(&fieldError{Code: "invalid_request", Field: "ref", Message: "The ref must be a branch, tag or commit"})
+		}
+		return b.scanJob(sec, sec.key+".sources.update", sourceScan(src, in.Commit, ""), func(s skillScan) (json.RawMessage, error) {
+			if err := pinnedScan(src.Kind, in.Commit, s); err != nil {
 				return nil, err
 			}
-			return map[string]any{"skills": map[string]any{"sources": map[string]any{in.ID: patch}}}, nil
+			missing := []string{}
+			next, changed, err := b.applyPatch(func(cur config.Config) (map[string]any, error) {
+				patch, m, err := sourceUpdate(sec, cur, in.ID, src, ref, s)
+				if m != nil {
+					missing = m
+				}
+				if err != nil || patch == nil {
+					return nil, err
+				}
+				return sec.patch(map[string]any{in.ID: patch}), nil
+			})
+			if err != nil {
+				return nil, err
+			}
+			return json.Marshal(map[string]any{"id": in.ID, "commit": s.Commit, "changed": changed, "revision": next.Revision, "missing": missing})
 		})
-		if err != nil {
-			return nil, err
-		}
-		return json.Marshal(map[string]any{"id": in.ID, "commit": s.Commit, "changed": changed, "revision": next.Revision, "missing": missing})
-	})
+	}
 }
 
 // sourceUpdate is the merge patch of source id that moves it to ref at
 // scan s, nil when nothing changes, and the attached names it leaves
 // missing. src is the source as the update found it; one removed or
 // pointed elsewhere since is refused.
-func sourceUpdate(cur config.Config, id string, src config.Source, ref string, s skillScan) (map[string]any, []string, error) {
-	now, ok := cur.Skills.Sources[id]
-	if !ok || now.Repo != src.Repo || now.Path != src.Path {
+func sourceUpdate(sec section, cur config.Config, id string, src config.Source, ref string, s skillScan) (map[string]any, []string, error) {
+	now, ok := sec.of(cur)[id]
+	if !ok || now.Repo != src.Repo || now.Path != src.Path || now.Format != src.Format {
 		return nil, nil, &fieldError{Code: "unknown_source", Message: fmt.Sprintf("The source %s was removed or changed meanwhile; try again", id)}
 	}
-	found := foundOf(s.Skills)
+	found := foundOf(sec, s.Skills)
 	after := now
 	after.Found = found
 	missing := after.Missing()
@@ -394,50 +475,57 @@ func sourceUpdate(cur config.Config, id string, src config.Source, ref string, s
 	if now.Ref == ref && now.Commit == s.Commit && maps.EqualFunc(now.Found, found, config.Found.Equal) {
 		return nil, missing, nil
 	}
-	return map[string]any{"ref": ref, "commit": s.Commit, "found": replaceFound(now.Found, found)}, missing, nil
+	return map[string]any{"ref": ref, "commit": s.Commit, "found": replaceFound(sec, now.Found, found)}, missing, nil
 }
 
 // replaceFound is the merge patch that turns found rows old into next:
 // every row whole, and null for each name next lacks. A merge patch keeps
 // absent keys, so the nulls are what drop them.
-func replaceFound(old, next map[string]config.Found) map[string]any {
+func replaceFound(sec section, old, next map[string]config.Found) map[string]any {
 	out := make(map[string]any, len(old)+len(next))
 	for name := range old {
 		out[name] = nil
 	}
 	for name, f := range next {
-		out[name] = map[string]any{"path": f.Path, "description": f.Description, "error": f.Error,
-			"url": f.URL, "digest": f.Digest, "type": f.Type}
+		// Each section's rows take only their own keys.
+		if sec.subagents() {
+			out[name] = map[string]any{"path": f.Path, "description": f.Description, "risky": f.Risky, "error": f.Error}
+		} else {
+			out[name] = map[string]any{"path": f.Path, "description": f.Description, "error": f.Error,
+				"url": f.URL, "digest": f.Digest, "type": f.Type}
+		}
 	}
 	return out
 }
 
-func (b *Broker) skillsSourcesRemove(_ context.Context, body []byte) (int, any) {
-	var in struct {
-		ID string `json:"id"`
-	}
-	if err := decode(body, &in); err != nil {
-		return badRequest(err)
-	}
-	if code, v, ok := b.normalMode(); !ok {
-		return code, v
-	}
-	if cur, _, _ := b.snapshot(); !hasSource(cur, in.ID) {
-		return fail(http.StatusNotFound, "unknown_source", "No source named %s", in.ID)
-	}
-	next, _, err := b.applyPatch(func(cur config.Config) (map[string]any, error) {
-		if !hasSource(cur, in.ID) {
-			return nil, nil // removed meanwhile
+func (b *Broker) sourcesRemove(sec section) verbFunc {
+	return func(_ context.Context, body []byte) (int, any) {
+		var in struct {
+			ID string `json:"id"`
 		}
-		return map[string]any{"skills": map[string]any{"sources": map[string]any{in.ID: nil}}}, nil
-	})
-	if err != nil {
-		return fail(http.StatusInternalServerError, "write_failed", "%v", err)
+		if err := decode(body, &in); err != nil {
+			return badRequest(err)
+		}
+		if code, v, ok := b.normalMode(); !ok {
+			return code, v
+		}
+		if cur, _, _ := b.snapshot(); !hasSource(sec, cur, in.ID) {
+			return fail(http.StatusNotFound, "unknown_source", "No source named %s", in.ID)
+		}
+		next, _, err := b.applyPatch(func(cur config.Config) (map[string]any, error) {
+			if !hasSource(sec, cur, in.ID) {
+				return nil, nil // removed meanwhile
+			}
+			return sec.patch(map[string]any{in.ID: nil}), nil
+		})
+		if err != nil {
+			return fail(http.StatusInternalServerError, "write_failed", "%v", err)
+		}
+		return http.StatusOK, map[string]any{"id": in.ID, "revision": next.Revision}
 	}
-	return http.StatusOK, map[string]any{"id": in.ID, "revision": next.Revision}
 }
 
-func hasSource(cur config.Config, id string) bool { _, ok := cur.Skills.Sources[id]; return ok }
+func hasSource(sec section, cur config.Config, id string) bool { _, ok := sec.of(cur)[id]; return ok }
 
 // configUpgrade turns an exported config of any schema this Berth reads
 // into the current shape, for the panel's import preview. It changes

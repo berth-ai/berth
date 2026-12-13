@@ -38,6 +38,8 @@ var browserVerbs = map[string]bool{
 	"preset.install": true, "git.identity": true, "git.identity.remove": true, "forge.status": true, "forge.login": true, "forge.token": true, "forge.logout": true,
 	"skills.sources.preview": true, "skills.sources.add": true, "skills.sources.update": true, "skills.sources.remove": true,
 	"skills.sources.check": true, "skills.sources.update_all": true,
+	"subagents.sources.preview": true, "subagents.sources.add": true, "subagents.sources.update": true, "subagents.sources.remove": true,
+	"subagents.sources.check": true, "subagents.sources.update_all": true, "subagents.vendor.resolve": true,
 	"config.upgrade":  true,
 	"agents.registry": true, "agents.add": true, "agents.remove": true, "agents.rollback": true, "agents.usage": true,
 	"workspaces.add": true, "workspaces.forget": true, "workspaces.status": true, "workspaces.candidates": true, "workspaces.launch": true, "workspaces.restart": true,
