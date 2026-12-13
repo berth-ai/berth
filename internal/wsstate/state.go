@@ -2,9 +2,10 @@
 // converger changes only its own entries, and forgetting a workspace
 // removes them all. One file per workspace,
 // ~/.local/state/berth/workspaces/<id>.json, holds a section per converger:
-// skills, MCP and instructions. A lock beside it serializes berth skills
-// sync, berth mcp sync, berth workspaces sync and the forget job, and every
-// change re-renders the workspace's exclude block from all three sections.
+// skills, subagents, MCP and instructions. A lock beside it serializes
+// berth skills sync, berth subagents sync, berth mcp sync, berth
+// workspaces sync and the forget job, and every change re-renders the
+// workspace's exclude block from all the sections.
 package wsstate
 
 import (
@@ -34,6 +35,7 @@ var ErrGone = errors.New("the workspace is no longer in workspaces.json")
 type State struct {
 	Schema       int          `json:"schema"`
 	Skills       Skills       `json:"skills"`
+	Subagents    Subagents    `json:"subagents"`
 	MCP          MCP          `json:"mcp"`
 	Instructions Instructions `json:"instructions"`
 }
@@ -75,6 +77,34 @@ type Skill struct {
 	Force  bool              `json:"force,omitempty"`  // Overwrite: the next sync discards local edits
 }
 
+// Subagents is the subagents converger's section.
+type Subagents struct {
+	Path    string              `json:"path"`              // the folder its entries are in
+	Entries map[string]Subagent `json:"entries"`           // by "<source>/<name>"
+	Dirs    []string            `json:"dirs"`              // folders Berth created, relative
+	Skipped map[string]string   `json:"skipped,omitempty"` // relative path → why Berth left it alone
+	Error   string              `json:"error,omitempty"`   // why the last sync failed here
+}
+
+// Subagent is one definition Berth placed in a workspace: one file in the
+// project folder of each agent that reads its format. In link mode each is
+// a link to the store, or a copy for an agent that skips links, all hidden
+// from git; in vendor mode each is a copy to commit.
+type Subagent struct {
+	Name   string            `json:"name"`
+	Mode   string            `json:"mode"`
+	Commit string            `json:"commit"`           // the source commit it came from
+	From   string            `json:"from"`             // the definition's file in the source
+	Files  map[string]string `json:"files"`            // relative path → "link:<target>" or "sha256:<hex>"
+	Edited bool              `json:"edited,omitempty"` // vendor: a copy has local edits; Berth leaves them alone
+	Force  bool              `json:"force,omitempty"`  // Overwrite: the next sync discards local edits
+}
+
+// Empty reports whether the section records nothing.
+func (s Subagents) Empty() bool {
+	return len(s.Entries) == 0 && len(s.Dirs) == 0 && len(s.Skipped) == 0 && s.Error == ""
+}
+
 // MCP is the MCP converger's section.
 type MCP struct {
 	Path    string             `json:"path"`
@@ -107,7 +137,7 @@ func (m MCP) Empty() bool {
 }
 
 // Exclude lists, sorted, the exclude lines of the sections whose entries
-// are in folder: linked skills and MCP files Berth created.
+// are in folder: linked skills and subagents, and MCP files Berth created.
 func (st State) Exclude(folder string) []string {
 	var out []string
 	if st.Skills.Path == folder {
@@ -115,6 +145,15 @@ func (st State) Exclude(folder string) []string {
 			if e.Mode == config.ModeLink {
 				for _, l := range e.Links {
 					out = append(out, "/"+l)
+				}
+			}
+		}
+	}
+	if st.Subagents.Path == folder {
+		for _, e := range st.Subagents.Entries {
+			if e.Mode == config.ModeLink {
+				for rel := range e.Files {
+					out = append(out, "/"+rel)
 				}
 			}
 		}
@@ -137,7 +176,7 @@ func (st State) Exclude(folder string) []string {
 
 func (st State) folders() []string {
 	var out []string
-	for _, p := range []string{st.Skills.Path, st.MCP.Path, st.Instructions.Path} {
+	for _, p := range []string{st.Skills.Path, st.Subagents.Path, st.MCP.Path, st.Instructions.Path} {
 		if p != "" && !slices.Contains(out, p) {
 			out = append(out, p)
 		}
@@ -152,6 +191,12 @@ func (st *State) fill() {
 	}
 	if st.Skills.Dirs == nil {
 		st.Skills.Dirs = []string{}
+	}
+	if st.Subagents.Entries == nil {
+		st.Subagents.Entries = map[string]Subagent{}
+	}
+	if st.Subagents.Dirs == nil {
+		st.Subagents.Dirs = []string{}
 	}
 	if st.MCP.Files == nil {
 		st.MCP.Files = map[string]MCPFile{}
@@ -291,7 +336,7 @@ func (s Store) finish(id string, st State, folders []string) error {
 			errs = append(errs, fmt.Errorf("exclude block in %s: %w", f, err))
 		}
 	}
-	if st.Skills.Empty() && st.MCP.Empty() && st.Instructions.Empty() {
+	if st.Skills.Empty() && st.Subagents.Empty() && st.MCP.Empty() && st.Instructions.Empty() {
 		if err := os.Remove(s.file(id)); err != nil && !errors.Is(err, fs.ErrNotExist) {
 			errs = append(errs, err)
 		}

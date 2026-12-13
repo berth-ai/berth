@@ -410,27 +410,5 @@ func (s Syncer) pruneCaches(ctx context.Context, sources map[string]config.Sourc
 		want[dir] = append(want[dir], src.Commit)
 	}
 	s.pruneArtifacts(artifacts)
-	entries, err := os.ReadDir(CacheRoot(s.Home))
-	if err != nil {
-		return
-	}
-	for _, e := range entries {
-		dir := filepath.Join(CacheRoot(s.Home), e.Name())
-		if !strings.HasSuffix(e.Name(), ".git") {
-			continue
-		}
-		if commits, ok := want[dir]; ok {
-			if err := s.Git.Keep(ctx, dir, commits); err != nil {
-				s.logf("cannot compact the cache %s: %v", e.Name(), err)
-			}
-			continue
-		}
-		unlock, err := lock(dir, false)
-		if err != nil {
-			continue
-		}
-		os.RemoveAll(dir)
-		unlock()
-		os.Remove(dir + ".lock")
-	}
+	s.Git.PruneCaches(ctx, CacheRoot(s.Home), want, s.logf)
 }

@@ -90,9 +90,11 @@ func runSupervise(ctx context.Context, a *app, args []string) error {
 	b.MCPSetup = a.cfg.MCPSetup
 	b.MCPSettings = filepath.Join(a.cfg.ConfigDir, "mcp.json")
 	b.SkillsSync = a.cfg.SkillsSync
+	b.SubagentsSync = a.cfg.SubagentsSync
 	b.WorkspacesSync = a.cfg.WorkspacesSync
 	b.OrcaSync = a.cfg.OrcaSync
 	b.SkillsSettings = filepath.Join(a.cfg.ConfigDir, "skills.json")
+	b.SubagentsSettings = filepath.Join(a.cfg.ConfigDir, "subagents.json")
 	b.Registry = a.cfg.RegistryDir
 	b.AgentsSettings = filepath.Join(a.cfg.ConfigDir, "agents.json")
 	b.AgentsCmd = a.cfg.AgentsCmd
@@ -171,6 +173,7 @@ func (a *app) boot(ctx context.Context, cfg config.Config, bg *sync.WaitGroup) {
 		defer bg.Done()
 		a.setupMCP(ctx, time.Duration(cfg.Agents.MCPTimeout)*time.Second)
 		a.setupSkills(ctx)
+		a.setupSubagents(ctx)
 		a.setupWorkspaces(ctx)
 	}()
 }

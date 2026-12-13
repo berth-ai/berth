@@ -89,6 +89,11 @@ type Broker struct {
 	// SkillsSettings is where the skills section is published for the
 	// converger, /var/lib/berth/skills.json; empty skips it.
 	SkillsSettings string
+	// SubagentsSync is the subagents converger's argv; empty skips it.
+	SubagentsSync []string
+	// SubagentsSettings is where the subagents section is published for
+	// the converger, /var/lib/berth/subagents.json; empty skips it.
+	SubagentsSettings string
 	// WorkspacesSync is the instructions converger's argv; empty skips it.
 	WorkspacesSync []string
 	// Registry is the image's registry of addable agents,
@@ -163,6 +168,7 @@ type Broker struct {
 
 	mcpRuns    serialJob // mcp.setup
 	skillsRuns serialJob // skills.sync
+	subRuns    serialJob // subagents.sync
 	wsRuns     serialJob // workspaces.sync
 	orcaRuns   serialJob // orca.sync
 	regOnce    sync.Once
@@ -218,6 +224,9 @@ func (b *Broker) Load() config.Config {
 		}
 		if werr := b.writeSkillsSettings(cfg.Skills); werr != nil {
 			b.logf("WARNING: skills settings: %v", werr)
+		}
+		if werr := b.writeSubagentsSettings(cfg.Subagents); werr != nil {
+			b.logf("WARNING: subagents settings: %v", werr)
 		}
 		if werr := b.writeAgentsSettings(cfg.Agents.Added); werr != nil {
 			b.logf("WARNING: agent settings: %v", werr)

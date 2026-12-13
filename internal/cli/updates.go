@@ -506,6 +506,7 @@ func (a *app) convergeTools(ctx context.Context, ov pins.Overrides) (*trackResul
 func (a *app) afterAgents(ctx context.Context) {
 	a.setupMCP(ctx, a.cfg.MCPTimeout)
 	a.setupSkills(ctx)
+	a.setupSubagents(ctx)
 	a.gcQuietly()
 }
 
@@ -576,6 +577,7 @@ func runRollback(ctx context.Context, a *app, args []string) error {
 			a.rebuildLayer()
 			a.setupMCP(ctx, a.cfg.MCPTimeout)
 			a.setupSkills(ctx)
+			a.setupSubagents(ctx)
 		case status.TrackOrca:
 			a.restartOrca(ctx)
 		}

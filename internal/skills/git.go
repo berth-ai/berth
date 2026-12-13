@@ -304,6 +304,73 @@ func (g Git) Export(ctx context.Context, dir, repo, commit, sub string, extract 
 	return gerr
 }
 
+// ReadFile returns the content of file at commit of repo, fetching the
+// commit and that file as needed. It refuses anything but a regular file,
+// and one larger than max bytes.
+func (g Git) ReadFile(ctx context.Context, dir, repo, commit, file string, max int64) ([]byte, error) {
+	unlock, err := lock(dir, true)
+	if err != nil {
+		return nil, err
+	}
+	defer unlock()
+	if err := g.open(ctx, dir, repo); err != nil {
+		return nil, err
+	}
+	if err := g.ensure(ctx, dir, commit); err != nil {
+		return nil, fmt.Errorf("fetch %s at %s: %w", repo, short(commit), err)
+	}
+	var out bytes.Buffer
+	if err := g.run(ctx, dir, &out, "ls-tree", "-z", "--format=%(objectmode) %(objectname)", commit, "--", file); err != nil {
+		return nil, err
+	}
+	mode, oid, _ := strings.Cut(strings.TrimSuffix(out.String(), "\x00"), " ")
+	switch {
+	case oid == "" || strings.Contains(oid, "\x00"):
+		return nil, fmt.Errorf("no file %s in %s", file, short(commit))
+	case mode != "100644" && mode != "100755":
+		return nil, fmt.Errorf("%s is not a regular file in %s", file, short(commit))
+	}
+	if _, err := g.probe(ctx, dir, "cat-file", "-e", oid); err != nil {
+		if err := g.fetchBlobs(ctx, dir, []string{oid}); err != nil {
+			return nil, fmt.Errorf("fetch %s at %s: %w", file, short(commit), err)
+		}
+	}
+	data, err := g.show(ctx, dir, oid)
+	if err == nil && int64(len(data)) > max {
+		return nil, fmt.Errorf("%s is larger than %d KiB", file, max>>10)
+	}
+	return data, err
+}
+
+// PruneCaches deletes the cache repositories below root that want does
+// not name, and drops from the others every commit but those want lists
+// for them. A cache locked by a running scan is left for the next call.
+func (g Git) PruneCaches(ctx context.Context, root string, want map[string][]string, logf func(string, ...any)) {
+	entries, err := os.ReadDir(root)
+	if err != nil {
+		return
+	}
+	for _, e := range entries {
+		dir := filepath.Join(root, e.Name())
+		if !strings.HasSuffix(e.Name(), ".git") {
+			continue
+		}
+		if commits, ok := want[dir]; ok {
+			if err := g.Keep(ctx, dir, commits); err != nil {
+				logf("cannot compact the cache %s: %v", e.Name(), err)
+			}
+			continue
+		}
+		unlock, err := lock(dir, false)
+		if err != nil {
+			continue
+		}
+		os.RemoveAll(dir)
+		unlock()
+		os.Remove(dir + ".lock")
+	}
+}
+
 // Keep drops from the cache at dir every commit but those in commits and
 // the newest one a scan fetched; a cache of an older layout goes whole.
 // A cache another process holds is left for the next call.

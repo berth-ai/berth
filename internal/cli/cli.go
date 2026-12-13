@@ -34,6 +34,7 @@ type Config struct {
 	ProcRoot       string
 	MCPSetup       []string      // argv of the MCP converger; empty skips it
 	SkillsSync     []string      // argv of the skills converger; empty skips it
+	SubagentsSync  []string      // argv of the subagents converger; empty skips it
 	WorkspacesSync []string      // argv of the instructions converger; empty skips it
 	OrcaSync       []string      // argv of the Orca projects converger; empty skips it
 	OrcaIDE        string        // Orca's CLI, orca-ide
@@ -106,6 +107,7 @@ func defaultConfig(getenv func(string) string, b Build, isRoot bool, lookup func
 		ProcRoot:       "/proc",
 		MCPSetup:       []string{"/usr/local/bin/berth", "mcp", "sync"},
 		SkillsSync:     []string{"/usr/local/bin/berth", "skills", "sync"},
+		SubagentsSync:  []string{"/usr/local/bin/berth", "subagents", "sync"},
 		WorkspacesSync: []string{"/usr/local/bin/berth", "workspaces", "sync"},
 		OrcaSync:       []string{"/usr/local/bin/berth", "orca", "sync", "--json"},
 		OrcaIDE:        "/usr/local/bin/orca-ide",
@@ -192,7 +194,7 @@ var commands = map[string]command{
 	"supervise":  {"supervise                            run the container's services (the entrypoint starts it)", runSupervise},
 	"mcp":        {"mcp sync                             register MCP servers with the agents (internal)", runMCP},
 	"skills":     {"skills scan|sync                     list skills in a repository and link them for the agents (internal)", runSkills},
-	"subagents":  {"subagents scan                       list subagent definitions in a repository (internal)", runSubagents},
+	"subagents":  {"subagents scan|sync|vendor           manage subagent definitions (internal)", runSubagents},
 	"workspaces": {"workspaces clone|probe|status|candidates|remove|launch|kill  the panel's workspaces (internal)", runWorkspaces},
 	"agents":     {"agents status|sync|install|rollback   install the agents added from the registry (internal)", runAgents},
 	"panel":      {"panel                                serve the web panel (the panel module starts it)", runPanel},

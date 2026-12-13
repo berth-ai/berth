@@ -166,3 +166,23 @@ func TestKeepStartsOverAnOldCache(t *testing.T) {
 		t.Errorf("an old cache survived Keep: %v", err)
 	}
 }
+
+func TestReadFile(t *testing.T) {
+	f := newFixture(t, map[string]string{"a/x.md": "hello", "a/link.md": "->x.md", "big.md": strings.Repeat("b", 100)})
+	commit := f.git(t, "rev-parse", "HEAD")
+	dir := CacheDir(t.TempDir(), f.url)
+	ctx := context.Background()
+	if got, err := testGit().ReadFile(ctx, dir, f.url, commit, "a/x.md", 1024); err != nil || string(got) != "hello" {
+		t.Errorf("a/x.md = %q, %v", got, err)
+	}
+	for file, want := range map[string]string{
+		"a":         "is not a regular file",
+		"a/link.md": "is not a regular file",
+		"a/none.md": "no file a/none.md",
+		"big.md":    "is larger than",
+	} {
+		if _, err := testGit().ReadFile(ctx, dir, f.url, commit, file, 50); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%s: %v, want %q", file, err, want)
+		}
+	}
+}

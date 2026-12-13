@@ -296,12 +296,19 @@ func (b *Broker) refreshAgents(old, next config.Config, tokens bool) {
 	moved := !maps.EqualFunc(old.Workspaces, next.Workspaces, func(a, b config.Workspace) bool { return a.Path == b.Path })
 	shared := !maps.EqualFunc(old.Workspaces, next.Workspaces, func(a, b config.Workspace) bool { return a.Instructions == b.Instructions })
 	settings := !sameMCP(old.MCP, next.MCP) || b.publishedStale(next.MCP)
-	syncSkills := disabled || moved
+	syncSkills, syncSubagents := disabled || moved, disabled || moved
 	if !sameSkills(old.Skills, next.Skills) || b.skillsStale(next.Skills) {
 		if err := b.writeSkillsSettings(next.Skills); err != nil {
 			b.logf("WARNING: skills settings: %v", err)
 		} else {
 			syncSkills = true
+		}
+	}
+	if !sameSubagents(old.Subagents, next.Subagents) || b.subagentsStale(next.Subagents) {
+		if err := b.writeSubagentsSettings(next.Subagents); err != nil {
+			b.logf("WARNING: subagents settings: %v", err)
+		} else {
+			syncSubagents = true
 		}
 	}
 	if settings {
@@ -322,6 +329,9 @@ func (b *Broker) refreshAgents(old, next config.Config, tokens bool) {
 	}
 	if syncSkills {
 		b.startSkillsSync()
+	}
+	if syncSubagents {
+		b.startSubagentsSync()
 	}
 	if disabled || moved || shared {
 		b.startWorkspacesSync()

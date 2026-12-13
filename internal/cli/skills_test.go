@@ -121,13 +121,13 @@ func TestSkillsUsage(t *testing.T) {
 	}
 }
 
-// convergers points MCPSetup, SkillsSync and WorkspacesSync at scripts that append their
+// convergers points MCPSetup, SkillsSync, SubagentsSync and WorkspacesSync at scripts that append their
 // name to the returned file, so tests can check the order they ran in.
 func convergers(t *testing.T, cfg *Config) string {
 	t.Helper()
 	dir := t.TempDir()
 	order := filepath.Join(dir, "order")
-	for _, name := range []string{"mcp", "skills", "workspaces"} {
+	for _, name := range []string{"mcp", "skills", "subagents", "workspaces"} {
 		script := filepath.Join(dir, name)
 		os.WriteFile(script, []byte("#!/bin/sh\necho "+name+" >> "+order+"\n"), 0o755)
 		switch name {
@@ -135,6 +135,8 @@ func convergers(t *testing.T, cfg *Config) string {
 			cfg.MCPSetup = []string{script}
 		case "skills":
 			cfg.SkillsSync = []string{script}
+		case "subagents":
+			cfg.SubagentsSync = []string{script}
 		default:
 			cfg.WorkspacesSync = []string{script}
 		}
@@ -146,7 +148,7 @@ func TestUpdateAndRollbackSyncSkillsAfterMCP(t *testing.T) {
 	cfg := testConfig(t)
 	order := convergers(t, &cfg)
 	run(t, cfg, "update", "--lock-dir", testutil.LockDir("lock-v1"))
-	if got, _ := os.ReadFile(order); string(got) != "mcp\nskills\n" {
+	if got, _ := os.ReadFile(order); string(got) != "mcp\nskills\nsubagents\n" {
 		t.Errorf("update ran %q", got)
 	}
 	run(t, cfg, "update", "--lock-dir", testutil.LockDir("lock-v2"))
@@ -154,7 +156,7 @@ func TestUpdateAndRollbackSyncSkillsAfterMCP(t *testing.T) {
 	if _, errOut, code := run(t, cfg, "rollback"); code != 0 {
 		t.Fatalf("rollback exit %d: %s", code, errOut)
 	}
-	if got, _ := os.ReadFile(order); string(got) != "mcp\nskills\n" {
+	if got, _ := os.ReadFile(order); string(got) != "mcp\nskills\nsubagents\n" {
 		t.Errorf("rollback ran %q", got)
 	}
 }

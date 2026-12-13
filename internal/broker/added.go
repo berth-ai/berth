@@ -111,7 +111,7 @@ func (b *Broker) startAgentsSync() {
 }
 
 // afterAddedChange refreshes the report, rebuilds the layer for the
-// current config, and starts MCP and skills sync, in that order.
+// current config, and starts MCP, skills and subagents sync, in that order.
 func (b *Broker) afterAddedChange(ctx context.Context, out io.Writer) {
 	b.RefreshAdded(ctx)
 	cfg, _, _ := b.snapshot()
@@ -123,6 +123,7 @@ func (b *Broker) afterAddedChange(ctx context.Context, out io.Writer) {
 		b.startMCPSetup(time.Duration(cfg.Agents.MCPTimeout) * time.Second)
 	}
 	b.startSkillsSync()
+	b.startSubagentsSync()
 	b.startWorkspacesSync()
 }
 

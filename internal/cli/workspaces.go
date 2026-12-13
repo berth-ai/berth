@@ -18,6 +18,7 @@ import (
 	"github.com/berth-ai/berth/internal/output"
 	"github.com/berth-ai/berth/internal/runner"
 	"github.com/berth-ai/berth/internal/skills"
+	"github.com/berth-ai/berth/internal/subagents"
 	"github.com/berth-ai/berth/internal/workspace"
 	"github.com/berth-ai/berth/internal/wsstate"
 )
@@ -138,6 +139,7 @@ func runWorkspaces(ctx context.Context, a *app, args []string) error {
 		kept := []string{}
 		err := store.Release(*id, func(st *wsstate.State) {
 			kept = append(kept, skills.Syncer{Home: home, Log: a.p.Stderr}.Release(*id, &st.Skills)...)
+			kept = append(kept, subagents.Syncer{Home: home, Log: a.p.Stderr}.Release(*id, &st.Subagents)...)
 			kept = append(kept, mcpsync.Syncer{Home: home, Log: a.p.Stderr}.Release(&st.MCP)...)
 			kept = append(kept, instructions.Syncer{Home: home, Log: a.p.Stderr}.Release(&st.Instructions)...)
 		})
@@ -163,7 +165,8 @@ func (a *app) workspaceResult(res any, err error) error {
 }
 
 // workspaceReport is what the panel shows of a workspace's state: no file
-// hashes and no copies of the user's files.
+// hashes and no copies of the user's files; a subagent's files say only
+// link or copy.
 func workspaceReport(store wsstate.Store, id string) (any, error) {
 	st, err := store.Load(id)
 	if err != nil {
@@ -173,11 +176,22 @@ func workspaceReport(store wsstate.Store, id string) (any, error) {
 		e.Files = nil
 		st.Skills.Entries[k] = e
 	}
+	for k, e := range st.Subagents.Entries {
+		files := map[string]string{}
+		for rel, c := range e.Files {
+			files[rel] = "copy"
+			if strings.HasPrefix(c, "link:") {
+				files[rel] = "link"
+			}
+		}
+		e.Files = files
+		st.Subagents.Entries[k] = e
+	}
 	for k, f := range st.MCP.Files {
 		f.Original = ""
 		st.MCP.Files[k] = f
 	}
-	return map[string]any{"skills": st.Skills, "mcp": st.MCP, "instructions": st.Instructions}, nil
+	return map[string]any{"skills": st.Skills, "subagents": st.Subagents, "mcp": st.MCP, "instructions": st.Instructions}, nil
 }
 
 // setupWorkspaces converges shared instructions at boot; failures are
