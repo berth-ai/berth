@@ -430,6 +430,54 @@ done
 if xa main test -e "$src"; then fail "the removed source's folder was kept"; fi
 if xa main test -e /home/agent/.claude/skills/pdf; then fail "removed pdf still linked for claude"; fi
 
+step "subagent sources of two formats reach only their agents, then are removed"
+# A small public repository that ships the same two definitions for Claude
+# Code (.claude/agents) and Codex (.codex/agents).
+sub_repo=https://github.com/srid/emanote
+sub_pin=9d0103737216e5f36f3642eadb31e39dcb9c95f1
+sub_store=/home/agent/.local/share/berth/subagents
+for f in claude-md:.claude/agents:emanote-claude codex-toml:.codex/agents:emanote-codex; do
+  IFS=: read -r format path id <<<"$f"
+  in='{"repo":"'"$sub_repo"'","ref":"'"$sub_pin"'","path":"'"$path"'","format":"'"$format"'"}'
+  found=$(wait_job "$(verb main subagents.sources.preview "$in" | jq -r .job.id)")
+  jq -e --arg c "$sub_pin" '.state == "succeeded" and .result.commit == $c and (.result.found | has("hickey") and has("lowy"))' \
+    <<<"$found" >/dev/null || fail "subagents.sources.preview $format: $found"
+  added=$(wait_job "$(verb main subagents.sources.add "$(jq -c --arg id "$id" --arg c "$sub_pin" \
+    '. + {id: $id, commit: $c, attach_all: true}' <<<"$in")" | jq -r .job.id)")
+  jq -e --arg id "$id" '.state == "succeeded" and .result.id == $id and .result.attached == ["hickey", "lowy"] and .result.held == []' \
+    <<<"$added" >/dev/null || fail "subagents.sources.add $format: $added"
+done
+[[ $(x main stat -c '%a %U %G' /var/lib/berth/subagents.json) == "640 root agent" ]] || fail "subagents.json ownership"
+for ((i = 0; i < 120; i++)); do
+  xa main test -L /home/agent/.codex/agents/lowy.toml && xa main test -L /home/agent/.claude/agents/lowy.md && break
+  sleep 1
+done
+for s in hickey lowy; do
+  [[ $(xa main readlink "/home/agent/.claude/agents/$s.md") == "$sub_store/emanote-claude/$s.md" ]] ||
+    fail "$s not linked in ~/.claude/agents"
+  [[ $(xa main readlink "/home/agent/.codex/agents/$s.toml") == "$sub_store/emanote-codex/$s.toml" ]] ||
+    fail "$s not linked in ~/.codex/agents"
+  xa main grep -q "^name: $s" "/home/agent/.claude/agents/$s.md" || fail "$s.md does not resolve"
+  xa main grep -q "developer_instructions" "/home/agent/.codex/agents/$s.toml" || fail "$s.toml does not resolve"
+  # A definition reaches only the agents of its format.
+  if xa main test -e "/home/agent/.gemini/agents/$s.md"; then fail "$s placed for gemini"; fi
+  if xa main test -e "/home/agent/.config/opencode/agents/$s.md"; then fail "$s placed for opencode"; fi
+done
+xa main jq -e '(.files | length == 4) and (.exports | has("emanote-claude/hickey") and has("emanote-codex/lowy"))' \
+  /home/agent/.local/state/berth/subagents-state.json >/dev/null || fail "subagents-state.json does not list the links"
+verb main subagents.sources.remove '{"id":"emanote-claude"}' | jq -e '.id == "emanote-claude"' >/dev/null ||
+  fail "removing the claude-md source"
+verb main subagents.sources.remove '{"id":"emanote-codex"}' | jq -e '.id == "emanote-codex"' >/dev/null ||
+  fail "removing the codex-toml source"
+for ((i = 0; i < 60; i++)); do
+  ! xa main test -e /home/agent/.codex/agents/lowy.toml && ! xa main test -e "$sub_store/emanote-claude" && break
+  sleep 1
+done
+for f in .claude/agents/hickey.md .claude/agents/lowy.md .codex/agents/hickey.toml .codex/agents/lowy.toml; do
+  if xa main test -e "/home/agent/$f"; then fail "removed ~/$f kept"; fi
+done
+if xa main test -e "$sub_store/emanote-claude"; then fail "the removed source's exports were kept"; fi
+
 step "a workspace is cloned, launched, forgotten, adopted again and deleted"
 hello=https://github.com/octocat/Hello-World
 hello_pin=7fd1a60b01f91b314f59955a4e4d4e80d8edf11d

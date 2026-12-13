@@ -114,6 +114,22 @@ Update all on the Skills page. Skills are instructions and scripts your
 agents run, so add only sources you trust. Berth never touches a skill
 directory you created yourself.
 
+Subagents are named agents, each a prompt with its own tools and often a
+model, that an agent can hand a task to. Every agent reads its own file
+format, so a subagent source is a folder of one git repository in one
+format: Claude Code (`claude-md`), Codex (`codex-toml`), Gemini CLI
+(`gemini-md`), OpenCode (`opencode-md`) or Copilot CLI
+(`copilot-agent-md`). The Subagents page guesses the format from the path,
+such as `.claude/agents`. Berth pins the source to a commit, keeps one copy
+of each definition in `~/.local/share/berth/subagents`, and places it in
+the agents folder of each agent of that format you pick
+(`~/.claude/agents`, `~/.codex/agents`, …) and of each workspace you pick,
+linked or vendored as skills are. Berth does not translate between formats:
+a Claude Code definition never reaches Codex. Some keys run code or let the
+agent do more without asking, such as `hooks`, `mcpServers` or a
+`permissionMode` other than `default` in a Claude Code definition. The panel marks the
+definitions that set them and asks before it attaches one.
+
 Agents can also use your Claude, ChatGPT, Google or GitHub Copilot
 subscription instead of an API key. Sign each one in from the Agents page:
 it shows a code to enter on the vendor's site, or a link whose page gives
