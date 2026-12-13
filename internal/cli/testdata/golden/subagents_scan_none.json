@@ -1,0 +1,8 @@
+{
+  "error": {
+    "code": "no_subagent",
+    "message": "No gemini-md definition at or below .codex/agents in that commit",
+    "step": "path"
+  },
+  "schema": 2
+}

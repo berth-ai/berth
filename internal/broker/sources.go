@@ -391,7 +391,7 @@ func sourceUpdate(cur config.Config, id string, src config.Source, ref string, s
 	if missing == nil {
 		missing = []string{}
 	}
-	if now.Ref == ref && now.Commit == s.Commit && maps.Equal(now.Found, found) {
+	if now.Ref == ref && now.Commit == s.Commit && maps.EqualFunc(now.Found, found, config.Found.Equal) {
 		return nil, missing, nil
 	}
 	return map[string]any{"ref": ref, "commit": s.Commit, "found": replaceFound(now.Found, found)}, missing, nil

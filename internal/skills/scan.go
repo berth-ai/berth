@@ -25,16 +25,19 @@ type ScanRequest struct {
 	Since string   // a commit to compare Paths with; empty compares nothing
 }
 
-// ScanRow is one SKILL.md a scan found; a row with Error has no name. A
-// well-known scan's rows also name the artifact to download.
+// ScanRow is one unit a scan found, such as a SKILL.md; a row with Error
+// has no name. A well-known scan's rows also name the artifact to
+// download. Risky lists the keys of a subagent definition that run code or
+// widen permissions; a skill never has any.
 type ScanRow struct {
-	Path        string `json:"path"`
-	Name        string `json:"name,omitempty"`
-	Description string `json:"description,omitempty"`
-	Error       string `json:"error,omitempty"`
-	URL         string `json:"url,omitempty"`
-	Digest      string `json:"digest,omitempty"`
-	Type        string `json:"type,omitempty"`
+	Path        string   `json:"path"`
+	Name        string   `json:"name,omitempty"`
+	Description string   `json:"description,omitempty"`
+	Risky       []string `json:"risky,omitempty"`
+	Error       string   `json:"error,omitempty"`
+	URL         string   `json:"url,omitempty"`
+	Digest      string   `json:"digest,omitempty"`
+	Type        string   `json:"type,omitempty"`
 }
 
 // Scan is a ref pinned to a commit and the skills found there, by path.
@@ -50,22 +53,58 @@ type Scan struct {
 
 // Error is a scan failure the panel shows next to one field.
 type Error struct {
-	Code    string // invalid_request, ref_not_found, no_skill, too_many, auth_required, fetch_failed
+	Code    string // invalid_request, ref_not_found, no_skill, no_subagent, too_many, auth_required, fetch_failed
 	Field   string // repo, path or ref
 	Message string
 }
 
 func (e *Error) Error() string { return e.Message }
 
+// A Matcher tells a scan what it looks for. A unit is what one row
+// stands for: a skill is the folder holding a SKILL.md, a subagent
+// definition is the file itself.
+type Matcher struct {
+	// Unit returns the unit whose main file is file; ok is false for any
+	// other file.
+	Unit func(file string) (unit string, ok bool)
+	// Read parses the main file of unit.
+	Read   func(unit string, data []byte) (name, description string, risky []string, err error)
+	File   string // a unit's main file in messages, such as SKILL.md
+	Plural string // units in messages, such as skills
+	None   string // the error code when there is no unit, such as no_skill
+}
+
+// skillMatcher finds the folders holding a SKILL.md.
+var skillMatcher = Matcher{
+	Unit: func(file string) (string, bool) {
+		if path.Base(file) != "SKILL.md" {
+			return "", false
+		}
+		return strings.TrimSuffix(strings.TrimSuffix(file, "SKILL.md"), "/"), true
+	},
+	Read: func(_ string, data []byte) (string, string, []string, error) {
+		m, err := ParseFrontmatter(data)
+		return m.Name, m.Description, nil, err
+	},
+	File:   "SKILL.md",
+	Plural: "skills",
+	None:   "no_skill",
+}
+
 // Scan fetches r.Ref, pins it to a commit and reads every SKILL.md at or
 // below r.Paths. A bad SKILL.md becomes a row with an error; every failure
 // of the scan itself is an *Error. It fetches the trees of the commit and
 // the SKILL.md files, never the other files.
 func (g Git) Scan(ctx context.Context, home string, r ScanRequest) (Scan, error) {
+	return g.ScanWith(ctx, CacheDir(home, r.Repo), r, skillMatcher)
+}
+
+// ScanWith is Scan for the units m finds, with the cache repository at
+// dir. Unchanged compares the units' trees, or blobs for file units.
+func (g Git) ScanWith(ctx context.Context, dir string, r ScanRequest, m Matcher) (Scan, error) {
 	if err := g.check(r); err != nil {
 		return Scan{}, err
 	}
-	dir := CacheDir(home, r.Repo)
 	unlock, err := lock(dir, true)
 	if err != nil {
 		return Scan{}, &Error{Code: "fetch_failed", Field: "repo", Message: "Could not lock the cache: " + err.Error()}
@@ -90,72 +129,72 @@ func (g Git) Scan(ctx context.Context, home string, r ScanRequest) (Scan, error)
 	if err := g.compact(ctx, dir, r.Since); err != nil {
 		return Scan{}, listErr(err)
 	}
-	skillFiles, err := g.skillFiles(ctx, dir, commit, r.Paths)
+	unitFiles, err := g.unitFiles(ctx, dir, commit, r.Paths, m)
 	if err != nil {
 		return Scan{}, listErr(err)
 	}
-	found := slices.Sorted(maps.Keys(skillFiles))
+	found := slices.Sorted(maps.Keys(unitFiles))
 	switch {
 	case len(found) == 0:
-		return Scan{}, &Error{Code: "no_skill", Field: "path",
-			Message: fmt.Sprintf("No SKILL.md at or below %s in that commit", where(r.Paths))}
+		return Scan{}, &Error{Code: m.None, Field: "path",
+			Message: fmt.Sprintf("No %s at or below %s in that commit", m.File, where(r.Paths))}
 	case len(found) > MaxScan:
 		return Scan{}, &Error{Code: "too_many", Field: "path",
-			Message: fmt.Sprintf("Narrow the path; this folder holds more than %d skills", MaxScan)}
+			Message: fmt.Sprintf("Narrow the path; this folder holds more than %d %s", MaxScan, m.Plural)}
 	}
-	if err := g.fetchSkillFiles(ctx, dir, commit, slices.Collect(maps.Values(skillFiles))); err != nil {
+	if err := g.fetchUnitFiles(ctx, dir, commit, slices.Collect(maps.Values(unitFiles))); err != nil {
 		return Scan{}, fetchError(r.Repo, r.Ref, err)
 	}
 	seen := map[string]bool{}
 	rows := make([]ScanRow, 0, len(found))
 	for _, p := range found {
 		row := ScanRow{Path: p}
-		m, err := g.meta(ctx, dir, skillFiles[p])
+		name, desc, risky, err := g.read(ctx, dir, p, unitFiles[p], m)
 		switch {
 		case err != nil:
 			row.Error = err.Error()
-		case seen[m.Name]:
-			row.Error = "Another SKILL.md in this repository is also named " + m.Name
+		case seen[name]:
+			row.Error = "Another " + m.File + " in this repository is also named " + name
 		default:
-			seen[m.Name] = true
-			row.Name, row.Description = m.Name, m.Description
+			seen[name] = true
+			row.Name, row.Description, row.Risky = name, desc, risky
 		}
 		rows = append(rows, row)
 	}
-	unchanged := sinceOK && g.sameSkills(ctx, dir, r.Since, commit, found, r.Paths)
+	unchanged := sinceOK && g.sameUnits(ctx, dir, r.Since, commit, found, r.Paths, m)
 	return Scan{Commit: commit, Unchanged: unchanged, Skills: rows}, nil
 }
 
-// skillFiles maps each folder at or below paths at commit that holds a
-// SKILL.md to that file's object.
-func (g Git) skillFiles(ctx context.Context, dir, commit string, paths []string) (map[string]string, error) {
+// unitFiles maps each unit m finds at or below paths at commit to its main
+// file's object.
+func (g Git) unitFiles(ctx context.Context, dir, commit string, paths []string, m Matcher) (map[string]string, error) {
 	files, err := g.files(ctx, dir, commit, paths)
 	if err != nil {
 		return nil, err
 	}
 	out := map[string]string{}
 	for _, f := range files {
-		if path.Base(f.path) == "SKILL.md" && within(f.path, paths) {
-			out[strings.TrimSuffix(strings.TrimSuffix(f.path, "SKILL.md"), "/")] = f.oid
+		if unit, ok := m.Unit(f.path); ok && within(f.path, paths) {
+			out[unit] = f.oid
 		}
 	}
 	return out, nil
 }
 
-// sameSkills reports whether since holds exactly the skill folders found
-// at commit below paths, each with the same tree. A file outside every
-// skill folder, such as a README beside them, does not count.
-func (g Git) sameSkills(ctx context.Context, dir, since, commit string, found, paths []string) bool {
+// sameUnits reports whether since holds exactly the units found at commit
+// below paths, each with the same tree. A file outside every unit, such as
+// a README beside skill folders, does not count.
+func (g Git) sameUnits(ctx context.Context, dir, since, commit string, found, paths []string, m Matcher) bool {
 	if since == commit {
 		return true
 	}
-	before, err := g.skillFiles(ctx, dir, since, paths)
+	before, err := g.unitFiles(ctx, dir, since, paths, m)
 	if err != nil || !slices.Equal(slices.Sorted(maps.Keys(before)), found) {
 		return false
 	}
-	for _, folder := range found {
-		a, aerr := g.probe(ctx, dir, "rev-parse", "--verify", "-q", treeish(since, folder))
-		b, berr := g.probe(ctx, dir, "rev-parse", "--verify", "-q", treeish(commit, folder))
+	for _, unit := range found {
+		a, aerr := g.probe(ctx, dir, "rev-parse", "--verify", "-q", treeish(since, unit))
+		b, berr := g.probe(ctx, dir, "rev-parse", "--verify", "-q", treeish(commit, unit))
 		if aerr != nil || berr != nil || a != b {
 			return false
 		}
@@ -163,8 +202,8 @@ func (g Git) sameSkills(ctx context.Context, dir, since, commit string, found, p
 	return true
 }
 
-// fetchSkillFiles fetches the SKILL.md objects oids that the cache lacks.
-func (g Git) fetchSkillFiles(ctx context.Context, dir, commit string, oids []string) error {
+// fetchUnitFiles fetches the main file objects oids that the cache lacks.
+func (g Git) fetchUnitFiles(ctx context.Context, dir, commit string, oids []string) error {
 	lacks, err := g.missing(ctx, dir, treeish(commit, ""))
 	if err != nil {
 		return err
@@ -178,12 +217,12 @@ func (g Git) fetchSkillFiles(ctx context.Context, dir, commit string, oids []str
 	return g.fetchBlobs(ctx, dir, want)
 }
 
-func (g Git) meta(ctx context.Context, dir, oid string) (Meta, error) {
+func (g Git) read(ctx context.Context, dir, unit, oid string, m Matcher) (name, desc string, risky []string, err error) {
 	data, err := g.show(ctx, dir, oid)
 	if err != nil {
-		return Meta{}, errors.New("SKILL.md could not be read")
+		return "", "", nil, errors.New(m.File + " could not be read")
 	}
-	return ParseFrontmatter(data)
+	return m.Read(unit, data)
 }
 
 // within reports whether file is one of paths or below one; no paths, or

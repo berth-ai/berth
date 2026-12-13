@@ -142,16 +142,11 @@ func (b *Broker) workspacesAdd(_ context.Context, body []byte) (int, any) {
 	})
 }
 
-// statusTimeout leaves berth workspaces status its budget plus a start.
-const statusTimeout = workspace.StatusBudget + 5*time.Second
-
-// forgetPatch removes workspace id and every reference to it: skill
-// attachments and MCP workspace lists, in one patch. A skill that reached
-// only this workspace is detached.
-func forgetPatch(cur config.Config, id string) map[string]any {
-	patch := map[string]any{"workspaces": map[string]any{id: nil}}
-	sources := map[string]any{}
-	for sid, src := range cur.Skills.Sources {
+// detachWorkspace is the sources patch that takes workspace id out of
+// every attachment of sources; empty when none names it.
+func detachWorkspace(sources map[string]config.Source, id string) map[string]any {
+	out := map[string]any{}
+	for sid, src := range sources {
 		attached := map[string]any{}
 		for name, a := range src.Attached {
 			if _, ok := a.Workspaces[id]; !ok {
@@ -164,11 +159,25 @@ func forgetPatch(cur config.Config, id string) map[string]any {
 			}
 		}
 		if len(attached) > 0 {
-			sources[sid] = map[string]any{"attached": attached}
+			out[sid] = map[string]any{"attached": attached}
 		}
 	}
-	if len(sources) > 0 {
+	return out
+}
+
+// statusTimeout leaves berth workspaces status its budget plus a start.
+const statusTimeout = workspace.StatusBudget + 5*time.Second
+
+// forgetPatch removes workspace id and every reference to it: skill and
+// subagent attachments and MCP workspace lists, in one patch. A skill or
+// subagent that reached only this workspace is detached.
+func forgetPatch(cur config.Config, id string) map[string]any {
+	patch := map[string]any{"workspaces": map[string]any{id: nil}}
+	if sources := detachWorkspace(cur.Skills.Sources, id); len(sources) > 0 {
 		patch["skills"] = map[string]any{"sources": sources}
+	}
+	if sources := detachWorkspace(cur.Subagents.Sources, id); len(sources) > 0 {
+		patch["subagents"] = map[string]any{"sources": sources}
 	}
 	lists := map[string]any{}
 	for server, list := range cur.MCP.Workspaces {

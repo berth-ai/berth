@@ -21,7 +21,7 @@ func TestMigrateSkills(t *testing.T) {
 		if len(got) != 1 || !ok || s.Repo != anth || s.Ref != "main" || s.Path != "skills" || s.Commit != goodCommit {
 			t.Fatalf("sources = %+v", got)
 		}
-		if s.Found["pdf"] != (Found{Path: "skills/pdf", Description: "PDF tools"}) || s.Found["docx"].Description != "Word" {
+		if !s.Found["pdf"].Equal(Found{Path: "skills/pdf", Description: "PDF tools"}) || s.Found["docx"].Description != "Word" {
 			t.Errorf("found = %+v", s.Found)
 		}
 		pdf, docx := s.Attached["pdf"], s.Attached["docx"]
@@ -66,7 +66,7 @@ func TestMigrateSkills(t *testing.T) {
 			"docx": legacy(anth, "main", "skills/docx", goodCommit, "Word", []string{"@openai/codex"}, true),
 		})
 		v := &validator{}
-		validateSources(v, got, nil)
+		validateSources(v, skillsSection, got, nil)
 		if err := v.err(); err != nil {
 			t.Errorf("migrated sources do not validate: %v", err)
 		}
@@ -107,7 +107,7 @@ func TestUpgrade(t *testing.T) {
 		t.Errorf("schema 1 = %+v, %v", c, err)
 	}
 	for name, raw := range map[string]string{
-		"newer":            `{"schema":9}`,
+		"newer":            `{"schema":10}`,
 		"not an object":    `[1]`,
 		"bad old skill":    `{"schema":5,"skills":{"pdf":{"url":"x"}}}`,
 		"flat skills at 6": `{"schema":6,"skills":{"pdf":{}}}`,

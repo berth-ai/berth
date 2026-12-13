@@ -7,7 +7,7 @@
     "stopped": []
   },
   "config": {
-    "schema": 8,
+    "schema": 9,
     "revision": 1,
     "frontends": {
       "terminal": {
@@ -39,6 +39,9 @@
       "workspaces": {}
     },
     "skills": {
+      "sources": {}
+    },
+    "subagents": {
       "sources": {}
     },
     "workspaces": {}

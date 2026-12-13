@@ -91,7 +91,7 @@ describe("predict", () => {
 describe("readImport", () => {
   it("rejects files that are not exports", () => {
     expect(readImport("not json", base)).toEqual({ ok: false, error: "That file is not JSON." });
-    expect(readImport('{"schema":9}', base)).toEqual({
+    expect(readImport('{"schema":10}', base)).toEqual({
       ok: false,
       error: "That file is not a Berth config export.",
     });
@@ -169,6 +169,8 @@ describe("readImport", () => {
     };
     const file = JSON.stringify({ ...base5, workspaces: { api: { path: "acme/api", repo: "" } } });
     expect(readImport(file, base5)).toMatchObject({ ok: true, rows: [{ path: "workspaces" }] });
-    expect(readImport(JSON.stringify({ ...base5, schema: 9 }), base5)).toMatchObject({ ok: false });
+    expect(readImport(JSON.stringify({ ...base5, schema: 10 }), base5)).toMatchObject({
+      ok: false,
+    });
   });
 });

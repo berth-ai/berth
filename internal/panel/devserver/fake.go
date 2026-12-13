@@ -182,13 +182,14 @@ func newFake(mode string) *fake {
 
 func defaultConfig(rev int) map[string]any {
 	return map[string]any{
-		"schema": 8, "revision": rev,
+		"schema": 9, "revision": rev,
 		"frontends": map[string]any{"terminal": map[string]any{"enabled": true}, "ide": map[string]any{"enabled": false},
 			"orca": map[string]any{"enabled": false, "pairing_address": ""}},
 		"agents":     map[string]any{"disabled": []any{}, "added": []any{}, "keep": 2, "boot_timeout": 600, "mcp_timeout": 300},
 		"runtime":    map[string]any{"tz": "Etc/UTC"},
 		"mcp":        map[string]any{"servers": map[string]any{}, "available": map[string]any{}, "workspaces": map[string]any{}},
 		"skills":     map[string]any{"sources": map[string]any{}},
+		"subagents":  map[string]any{"sources": map[string]any{}},
 		"workspaces": map[string]any{},
 	}
 }
@@ -394,14 +395,17 @@ func (f *fake) verb(name string, in map[string]any) (int, any) {
 		switch {
 		case cfg == nil:
 			return http.StatusBadRequest, apiError("invalid_request", "send the exported config")
-		case num(cfg["schema"]) > 6:
+		case num(cfg["schema"]) > 9:
 			return http.StatusBadRequest, apiError("invalid_config", "That file is not a config this Berth can read: its schema is newer")
 		}
 		out := clone(cfg)
 		if num(out["schema"]) < 6 {
 			out["skills"] = map[string]any{"sources": map[string]any{}} // the real broker migrates C2's skills
 		}
-		out["schema"] = 6
+		if num(out["schema"]) < 9 {
+			out["subagents"] = map[string]any{"sources": map[string]any{}}
+		}
+		out["schema"] = 9
 		return http.StatusOK, map[string]any{"config": out}
 	case "login.status":
 		return http.StatusOK, f.loginStatus("")

@@ -60,15 +60,19 @@ func toMap(c Config) map[string]any {
 // template; nil means entries are plain values (lists, strings), replaced
 // whole. A * segment matches any key.
 var userMaps = map[string]map[string]any{
-	"mcp.servers":                            {"url": "", "auth": AuthNone, "enabled": true},
-	"mcp.available":                          nil,
-	"mcp.workspaces":                         nil,
-	"skills.sources":                         {"kind": "", "repo": "", "ref": "", "path": "", "commit": "", "found": map[string]any{}, "attached": map[string]any{}},
-	"skills.sources.*.found":                 {"path": "", "description": "", "error": "", "url": "", "digest": "", "type": ""},
-	"skills.sources.*.attached":              {"enabled": true, "agents": nil, "workspaces": map[string]any{}},
-	"skills.sources.*.attached.*.workspaces": nil,
-	"workspaces":                             {"path": "", "repo": "", "env": map[string]any{}, "instructions": map[string]any{"shared": false}},
-	"workspaces.*.env":                       {"value": "", "secret": false},
+	"mcp.servers":                               {"url": "", "auth": AuthNone, "enabled": true},
+	"mcp.available":                             nil,
+	"mcp.workspaces":                            nil,
+	"skills.sources":                            {"kind": "", "repo": "", "ref": "", "path": "", "commit": "", "found": map[string]any{}, "attached": map[string]any{}},
+	"skills.sources.*.found":                    {"path": "", "description": "", "error": "", "url": "", "digest": "", "type": ""},
+	"skills.sources.*.attached":                 {"enabled": true, "agents": nil, "workspaces": map[string]any{}},
+	"skills.sources.*.attached.*.workspaces":    nil,
+	"subagents.sources":                         {"kind": "", "repo": "", "ref": "", "path": "", "format": "", "commit": "", "found": map[string]any{}, "attached": map[string]any{}},
+	"subagents.sources.*.found":                 {"path": "", "description": "", "risky": nil, "error": ""},
+	"subagents.sources.*.attached":              {"enabled": true, "agents": nil, "workspaces": map[string]any{}},
+	"subagents.sources.*.attached.*.workspaces": nil,
+	"workspaces":                                {"path": "", "repo": "", "env": map[string]any{}, "instructions": map[string]any{"shared": false}},
+	"workspaces.*.env":                          {"value": "", "secret": false},
 }
 
 // userMapAt returns the user map template at field. Patterns never

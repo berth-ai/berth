@@ -1,6 +1,6 @@
 {
   "config": {
-    "schema": 8,
+    "schema": 9,
     "revision": 0,
     "frontends": {
       "terminal": {
@@ -30,6 +30,9 @@
       "workspaces": {}
     },
     "skills": {
+      "sources": {}
+    },
+    "subagents": {
       "sources": {}
     },
     "workspaces": {}

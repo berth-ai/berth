@@ -139,6 +139,8 @@ export interface Source {
   repo: string;
   ref: string;
   path: string;
+  // Set only in a subagents source: the definition format, such as claude-md.
+  format?: string;
   commit: string;
   found: Record<string, Found> | null;
   attached: Record<string, Attachment> | null;
@@ -376,6 +378,8 @@ export interface Config {
   };
   // An older broker omits it.
   skills?: { sources?: Record<string, Source> | null } | null;
+  // An older broker omits it.
+  subagents?: { sources?: Record<string, Source> | null } | null;
   // An older broker omits it.
   workspaces?: Record<string, Workspace> | null;
 }

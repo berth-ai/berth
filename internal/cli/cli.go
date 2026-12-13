@@ -192,6 +192,7 @@ var commands = map[string]command{
 	"supervise":  {"supervise                            run the container's services (the entrypoint starts it)", runSupervise},
 	"mcp":        {"mcp sync                             register MCP servers with the agents (internal)", runMCP},
 	"skills":     {"skills scan|sync                     list skills in a repository and link them for the agents (internal)", runSkills},
+	"subagents":  {"subagents scan                       list subagent definitions in a repository (internal)", runSubagents},
 	"workspaces": {"workspaces clone|probe|status|candidates|remove|launch|kill  the panel's workspaces (internal)", runWorkspaces},
 	"agents":     {"agents status|sync|install|rollback   install the agents added from the registry (internal)", runAgents},
 	"panel":      {"panel                                serve the web panel (the panel module starts it)", runPanel},

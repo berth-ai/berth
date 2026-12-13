@@ -17,10 +17,10 @@ import (
 
 // Schema is the config schema this binary understands. Schema 1 had no mcp
 // section, schema 2 no skills section, schema 3 no agents.added, schema 4
-// no workspaces, schemas 2 to 5 held skills as a flat map, and before
-// schema 7 a server missing from mcp.available reached every agent; Upgrade
-// reads them all.
-const Schema = 8
+// no workspaces, schemas 2 to 5 held skills as a flat map, before schema 7
+// a server missing from mcp.available reached every agent, and schema 8
+// had no subagents section; Upgrade reads them all.
+const Schema = 9
 
 // Config is the content of /var/lib/berth/config.json.
 type Config struct {
@@ -31,6 +31,7 @@ type Config struct {
 	Runtime    Runtime              `json:"runtime"`
 	MCP        MCP                  `json:"mcp"`
 	Skills     Skills               `json:"skills"`
+	Subagents  Subagents            `json:"subagents"`
 	Workspaces map[string]Workspace `json:"workspaces"`
 }
 
@@ -102,6 +103,7 @@ func Defaults() Config {
 		Runtime:    Runtime{TZ: "UTC"},
 		MCP:        MCP{Servers: map[string]MCPServer{}, Available: map[string][]string{}, Workspaces: map[string][]string{}},
 		Skills:     Skills{Sources: map[string]Source{}},
+		Subagents:  Subagents{Sources: map[string]Source{}},
 		Workspaces: map[string]Workspace{},
 	}
 }
@@ -181,7 +183,8 @@ func (c Config) Validate() error {
 		v.add("frontends.orca.pairing_address", "%s", msg)
 	}
 	c.MCP.validate(v)
-	validateSources(v, c.Skills.Sources, c.Workspaces)
+	validateSources(v, skillsSection, c.Skills.Sources, c.Workspaces)
+	validateSources(v, subagentsSection, c.Subagents.Sources, c.Workspaces)
 	validateMCPWorkspaces(v, c.MCP.Workspaces, c.Workspaces)
 	validateWorkspaces(v, c.Workspaces)
 	return v.err()
@@ -288,6 +291,7 @@ func (c *Config) normalize() {
 		c.MCP.Workspaces[id] = slices.Compact(list)
 	}
 	c.Skills.normalize()
+	c.Subagents.normalize()
 	if c.Workspaces == nil {
 		c.Workspaces = map[string]Workspace{}
 	}

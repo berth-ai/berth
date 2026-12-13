@@ -293,7 +293,7 @@ func TestFakeSources(t *testing.T) {
 	}
 	code, out := f.verb("config.upgrade", map[string]any{"config": map[string]any{"schema": 4, "skills": map[string]any{"pdf": map[string]any{}}}})
 	up, _ := out.(map[string]any)["config"].(map[string]any)
-	if code != http.StatusOK || num(up["schema"]) != 6 || up["skills"].(map[string]any)["sources"] == nil {
+	if code != http.StatusOK || num(up["schema"]) != 9 || up["skills"].(map[string]any)["sources"] == nil {
 		t.Errorf("upgrade = %d %v", code, out)
 	}
 }

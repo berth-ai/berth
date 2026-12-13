@@ -391,6 +391,12 @@ func TestForgetPatch(t *testing.T) {
 			"xlsx": {Enabled: true, Agents: nil, Workspaces: map[string]string{"a": config.ModeLink}},
 		}}
 	cur.Skills.Sources["x"].Found["xlsx"] = config.Found{Path: "skills/xlsx", Description: "d"}
+	cur.Subagents.Sources["y"] = config.Source{Repo: "https://github.com/a/b", Ref: "main", Path: "agents", Format: "claude-md", Commit: skillCommit,
+		Found: map[string]config.Found{"rev": {Path: "agents/rev.md", Description: "d"}, "fix": {Path: "agents/fix.md", Description: "d"}},
+		Attached: map[string]config.Attachment{
+			"rev": {Enabled: true, Agents: []string{}, Workspaces: map[string]string{"a": config.ModeLink}},
+			"fix": {Enabled: true, Agents: []string{}, Workspaces: map[string]string{"a": config.ModeVendor, "b": config.ModeLink}},
+		}}
 	cur.MCP.Workspaces = map[string][]string{"context7": {"a"}, "linear": {"a", "b"}}
 	if err := cur.Validate(); err != nil {
 		t.Fatal(err)
@@ -412,6 +418,10 @@ func TestForgetPatch(t *testing.T) {
 	}
 	if xlsx, ok := x.Attached["xlsx"]; !ok || len(xlsx.Workspaces) != 0 || xlsx.Agents != nil {
 		t.Errorf("xlsx, attached to every agent, = %+v", xlsx)
+	}
+	y := next.Subagents.Sources["y"]
+	if _, ok := y.Attached["rev"]; ok || len(y.Attached["fix"].Workspaces) != 1 || y.Attached["fix"].Workspaces["b"] != config.ModeLink {
+		t.Errorf("subagents after = %+v", y.Attached)
 	}
 	if _, ok := next.MCP.Workspaces["context7"]; ok || !slices.Equal(next.MCP.Workspaces["linear"], []string{"b"}) {
 		t.Errorf("mcp.workspaces after = %v", next.MCP.Workspaces)

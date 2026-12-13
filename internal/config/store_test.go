@@ -91,7 +91,7 @@ func TestApplyInvalidWritesNothing(t *testing.T) {
 func TestLoadCorrupt(t *testing.T) {
 	for name, content := range map[string]string{
 		"not json":     `{"schema":`,
-		"newer schema": `{"schema":9}`,
+		"newer schema": `{"schema":10}`,
 		"unknown key":  `{"schema":1,"revision":1,"surprise":true}`,
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -165,7 +165,7 @@ func TestRevertFromCorrupt(t *testing.T) {
 	s := newStore(t)
 	s.Apply(json.RawMessage(`{"agents":{"keep":4}}`), 0)
 	s.Apply(json.RawMessage(`{"agents":{"keep":6}}`), 1)
-	writeFile(t, s, "config.json", `{"schema":9}`)
+	writeFile(t, s, "config.json", `{"schema":10}`)
 	_, cur, err := s.Revert()
 	if err != nil || cur.Agents.Keep != 4 || cur.Revision != 2 {
 		t.Fatalf("revert = %+v %v", cur, err)

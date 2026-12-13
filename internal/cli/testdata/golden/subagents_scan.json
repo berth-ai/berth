@@ -1,0 +1,19 @@
+{
+  "commit": "26d85c69b738384347dea71b8d5d5ac25ebcb340",
+  "format": "claude-md",
+  "schema": 2,
+  "subagents": [
+    {
+      "path": ".claude/agents/broken.md",
+      "error": "the definition has no description"
+    },
+    {
+      "path": ".claude/agents/reviewer.md",
+      "name": "reviewer",
+      "description": "Reviews diffs",
+      "risky": [
+        "hooks"
+      ]
+    }
+  ]
+}

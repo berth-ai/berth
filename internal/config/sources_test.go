@@ -28,7 +28,7 @@ func one(name string, agents []string) map[string]Attachment {
 // fields with errors.
 func sourceErrors(sources map[string]Source) []string {
 	v := &validator{}
-	validateSources(v, sources, map[string]Workspace{"a": {Path: "a"}})
+	validateSources(v, skillsSection, sources, map[string]Workspace{"a": {Path: "a"}})
 	var out []string
 	for _, f := range v.fields {
 		out = append(out, f.Field)
@@ -129,7 +129,7 @@ func TestOneProviderPerTarget(t *testing.T) {
 		})
 	}
 	v := &validator{}
-	validateSources(v, pair(one("pdf", []string{"c"}), one("pdf", []string{"c"})), nil)
+	validateSources(v, skillsSection, pair(one("pdf", []string{"c"}), one("pdf", []string{"c"})), nil)
 	if msg := v.fields[0].Message; msg != "c already gets pdf from x" {
 		t.Errorf("message = %q", msg)
 	}
