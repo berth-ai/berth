@@ -40,6 +40,7 @@ const STATES: Record<string, [BadgeTone, LucideIcon, string]> = {
   update: ["warn", CircleArrowUp, "Update available"],
   attention: ["warn", CircleAlert, "Needs attention"],
   clash: ["warn", CircleAlert, "Clashes with a built-in server"],
+  risky: ["warn", CircleAlert, "Risky keys"],
   probe_failed: ["warn", CircleAlert, "Unknown"],
   in_progress: ["info", RefreshCw, "Running"],
   checking: ["info", RefreshCw, "Checking"],

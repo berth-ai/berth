@@ -56,6 +56,7 @@ test("every page renders inside the CSP", async ({ page }) => {
     ["#/agents/agent-cli", "Example Agent"],
     ["#/mcp", "MCP servers"],
     ["#/skills", "Skills"],
+    ["#/subagents", "Subagents"],
     ["#/tools", "Tools"],
     ["#/tools?tab=yours", "Tools"],
     ["#/tools?tab=presets", "Tools"],
@@ -258,6 +259,7 @@ test("nothing scrolls sideways at 400 px", async ({ page }) => {
     ["#/agents/agent-cli", "example-large-2"],
     ["#/mcp", "MCP servers"],
     ["#/skills", "Skills"],
+    ["#/subagents", "Subagents"],
     ["#/tools", "Tools"],
     ["#/tools?tab=yours", "Your tools"],
     ["#/accounts", "Accounts"],
@@ -890,6 +892,73 @@ test("skills and MCP servers are attached to a workspace", async ({ page }) => {
   ).toBeVisible();
   await remove.getByRole("button", { name: "Remove source" }).click();
   await expect(page).toHaveURL(/#\/skills$/);
+  expect(problems).toEqual([]);
+});
+
+test("a subagent source is added and attached to an agent and a workspace", async ({ page }) => {
+  const problems = await watch(page);
+  await signIn(page);
+  await page.goto(`${NORMAL}/#/workspaces`);
+  await page.getByRole("button", { name: "Add workspace" }).first().click();
+  const addWs = page.getByRole("dialog", { name: "Add a workspace" });
+  await addWs.getByLabel("Repository").fill("acme/web");
+  await addWs.getByRole("button", { name: "Clone", exact: true }).click();
+  await expect(h1(page, "acme-web")).toBeVisible();
+
+  // The path picks the format; a definition that sets hooks is marked.
+  await page.goto(`${NORMAL}/#/subagents`);
+  await page.getByRole("button", { name: "Add source" }).click();
+  const add = page.getByRole("dialog", { name: "Add a subagent source" });
+  await add.getByLabel("Repository").fill("acme/agents");
+  await add.getByLabel("Path").fill(".claude/agents");
+  await expect(add.getByLabel("Format")).toHaveText(/Claude Code \(claude-md\)/);
+  await add.getByRole("button", { name: "Find subagents" }).click();
+  await expect(add.getByText("2 subagents at")).toBeVisible();
+  await expect(add.getByText("hooks, permissionMode")).toBeVisible();
+  await add.getByRole("checkbox", { name: "Attach all to every agent that reads them" }).click();
+  await add.getByRole("button", { name: "Add source" }).click();
+  await expect(
+    page.getByText(/acme-agents added; 1 subagent attached to all agents\. Held back planner/),
+  ).toBeVisible();
+  await expect(page).toHaveURL(/#\/subagents\/acme-agents$/);
+
+  // Only the agent of its format can take it, and risky keys need a tick.
+  await page.getByRole("button", { name: "Attach planner" }).click();
+  const picker = page.getByRole("dialog", { name: "Attach planner" });
+  await expect(picker.getByText("Reads codex-toml definitions")).toBeVisible();
+  await picker.getByRole("checkbox", { name: /^Example Agent/ }).click();
+  await expect(picker.getByRole("button", { name: "Attach" })).toBeDisabled();
+  await picker.getByRole("checkbox", { name: /^I trust these keys/ }).click();
+  await picker.getByRole("button", { name: "Attach" }).click();
+  await expect(page.getByText(/planner is attached to Example Agent\./)).toBeVisible();
+
+  // The agent's page lists both.
+  await page.goto(`${NORMAL}/#/agents/agent-cli`);
+  const mine = page.getByRole("table", { name: "Subagents of Example Agent" });
+  await expect(mine.getByRole("link", { name: "planner" })).toBeVisible();
+  await expect(mine.getByRole("link", { name: "reviewer" })).toBeVisible();
+
+  // The workspace's Subagents tab links reviewer into the agent's folder.
+  await page.goto(`${NORMAL}/#/workspaces/acme-web?tab=subagents`);
+  await page.getByRole("button", { name: "Attach subagent…" }).click();
+  const dialog = page.getByRole("dialog", { name: "Attach a subagent to acme-web" });
+  await dialog.getByRole("button", { name: "Attach reviewer from acme-agents" }).click();
+  await expect(page.getByText(/reviewer is linked into acme-web\./)).toBeVisible();
+  const reviewer = page.getByRole("row").filter({ hasText: "reviewer" });
+  await expect(reviewer.getByText("Linked")).toBeVisible();
+  await expect(reviewer.getByText(".example/agents/reviewer.md")).toBeVisible();
+
+  // Forget the workspace, then remove the source, typing its id.
+  await page.goto(`${NORMAL}/#/workspaces/acme-web`);
+  await page.getByRole("button", { name: "Forget", exact: true }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Forget" }).click();
+  await expect(page.getByText(/acme-web forgotten; its folder stays\./)).toBeVisible();
+  await page.goto(`${NORMAL}/#/subagents/acme-agents`);
+  await page.getByRole("button", { name: "Remove", exact: true }).click();
+  const remove = page.getByRole("dialog", { name: "Remove acme-agents?" });
+  await remove.getByLabel("Type acme-agents to confirm").fill("acme-agents");
+  await remove.getByRole("button", { name: "Remove source" }).click();
+  await expect(page).toHaveURL(/#\/subagents$/);
   expect(problems).toEqual([]);
 });
 

@@ -1,3 +1,4 @@
+import { SUBAGENTS } from "./section-logic";
 import { describe, expect, it } from "vitest";
 import type { AgentPackage, Attachment, Source, WorkspaceReport } from "@/api/types";
 import {
@@ -131,6 +132,40 @@ describe("workspace attachments", () => {
     expect(strandedSkills(report, workspaceSkills(SOURCES, "api")).map((r) => r.key)).toEqual([
       "z/old",
     ]);
+  });
+
+  it("says what Berth did with each definition", () => {
+    const [, , pdf] = workspaceSkills(SOURCES, "api");
+    const report: WorkspaceReport = {
+      skills: {},
+      subagents: {
+        entries: {
+          "x/pdf": {
+            name: "pdf",
+            mode: "link",
+            files: { ".gemini/agents/pdf.md": "sha256:ab", ".claude/agents/pdf.md": "link:/s" },
+          },
+          "z/old": { name: "old", mode: "vendor", files: {}, edited: true },
+        },
+      },
+      mcp: {},
+    };
+    expect(skillState(pdf!, report, SUBAGENTS)).toMatchObject({
+      label: "Linked",
+      detail: ".claude/agents/pdf.md, .gemini/agents/pdf.md",
+    });
+    // The skills section of the same report says nothing about definitions.
+    expect(skillState(pdf!, report)).toMatchObject({ label: "Waiting" });
+    expect(
+      skillState(
+        pdf!,
+        { skills: {}, subagents: { skipped: { ".claude/agents/pdf.md": "a file" } }, mcp: {} },
+        SUBAGENTS,
+      ),
+    ).toMatchObject({ label: "Already in the folder" });
+    expect(
+      strandedSkills(report, workspaceSkills(SOURCES, "api"), SUBAGENTS).map((r) => r.key),
+    ).toEqual(["z/old"]);
   });
 
   it("finds attachable skills across sources", () => {

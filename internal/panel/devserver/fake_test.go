@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"net/http"
 	"net/http/cookiejar"
 	"net/http/httptest"
@@ -229,7 +230,7 @@ func TestFakeSources(t *testing.T) {
 	if r := res(last()); fmt.Sprint(r["attached"]) != "[changelog release-notes]" {
 		t.Fatalf("add = %v", r)
 	}
-	if s := f.source("acme-eng-skills"); s == nil || s["commit"] != fakeCommit || len(s["attached"].(map[string]any)) != 2 {
+	if s := f.source("skills", "acme-eng-skills"); s == nil || s["commit"] != fakeCommit || len(s["attached"].(map[string]any)) != 2 {
 		t.Fatalf("source = %v", s)
 	}
 	if code, out := f.verb("skills.sources.add", map[string]any{"repo": repo, "ref": "main", "path": ""}); code != http.StatusBadRequest ||
@@ -248,7 +249,7 @@ func TestFakeSources(t *testing.T) {
 	if r := res(last()); r["changed"] != true || fmt.Sprint(r["missing"]) != "[changelog]" {
 		t.Errorf("update = %v", r)
 	}
-	if s := f.source("acme-eng-skills"); s["ref"] != "v2" || s["commit"] != fakeCommit2 {
+	if s := f.source("skills", "acme-eng-skills"); s["ref"] != "v2" || s["commit"] != fakeCommit2 {
 		t.Errorf("after update = %v", s)
 	}
 	f.verb("skills.sources.preview", map[string]any{"id": "acme-eng-skills"})
@@ -265,7 +266,7 @@ func TestFakeSources(t *testing.T) {
 	// Ref nightly moves upstream after its first scan; Check finds it, Update all takes it.
 	f.verb("skills.sources.add", map[string]any{"repo": repo, "ref": "nightly", "path": "", "id": "nightly"})
 	last()
-	if s := f.source("nightly"); s == nil || s["commit"] != fakeCommit {
+	if s := f.source("skills", "nightly"); s == nil || s["commit"] != fakeCommit {
 		t.Fatalf("add nightly = %v", s)
 	}
 	f.verb("skills.sources.check", map[string]any{})
@@ -285,10 +286,10 @@ func TestFakeSources(t *testing.T) {
 	if r := res(last()); r["changed"] != true || len(r["updated"].([]any)) != 1 || fmt.Sprint(r["unchanged"]) != "[acme-eng-skills]" {
 		t.Errorf("update all = %v", r)
 	}
-	if s := f.source("nightly"); s["commit"] != fakeCommit2 || s["ref"] != "nightly" {
+	if s := f.source("skills", "nightly"); s["commit"] != fakeCommit2 || s["ref"] != "nightly" {
 		t.Errorf("after update all = %v", s)
 	}
-	if code, out := f.verb("skills.sources.remove", map[string]any{"id": "acme-eng-skills"}); code != http.StatusOK || f.source("acme-eng-skills") != nil {
+	if code, out := f.verb("skills.sources.remove", map[string]any{"id": "acme-eng-skills"}); code != http.StatusOK || f.source("skills", "acme-eng-skills") != nil {
 		t.Errorf("remove = %d %v", code, out)
 	}
 	code, out := f.verb("config.upgrade", map[string]any{"config": map[string]any{"schema": 4, "skills": map[string]any{"pdf": map[string]any{}}}})
@@ -494,6 +495,83 @@ func TestFakeWorkspaces(t *testing.T) {
 	}
 }
 
+func TestFakeSubagentSources(t *testing.T) {
+	f := newFake("normal")
+	f.step = 0
+	last := func() *job {
+		waitFakeJobs(t, f)
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		for i := len(f.jobs) - 1; i >= 0; i-- {
+			if !strings.HasSuffix(f.jobs[i].Verb, ".sync") {
+				return f.jobs[i]
+			}
+		}
+		return nil
+	}
+	res := func(j *job) map[string]any {
+		var m map[string]any
+		json.Unmarshal(j.Result, &m)
+		return m
+	}
+	repo := "https://github.com/acme/agents"
+	if code, out := f.verb("subagents.sources.preview", map[string]any{"repo": repo, "ref": "main", "path": ".claude/agents"}); code != http.StatusBadRequest ||
+		!strings.Contains(fmt.Sprint(out), "format") {
+		t.Errorf("no format = %d %v", code, out)
+	}
+	if code, _ := f.verb("skills.sources.preview", map[string]any{"repo": repo, "ref": "main", "format": "claude-md"}); code != http.StatusBadRequest {
+		t.Errorf("skills with a format = %d", code)
+	}
+	in := map[string]any{"repo": repo, "ref": "main", "path": ".claude/agents", "format": "claude-md"}
+	f.verb("subagents.sources.preview", in)
+	r := res(last())
+	if found := r["found"].(map[string]any); r["id"] != "acme-agents" || len(found) != 3 ||
+		fmt.Sprint(found["planner"].(map[string]any)["risky"]) != "[hooks permissionMode]" {
+		t.Fatalf("preview = %v", r)
+	}
+	add := maps.Clone(in)
+	add["commit"], add["attach_all"] = fakeCommit, true
+	f.verb("subagents.sources.add", add)
+	if r := res(last()); fmt.Sprint(r["attached"]) != "[reviewer]" || fmt.Sprint(r["held"]) != "[planner]" {
+		t.Fatalf("add = %v", r)
+	}
+	s := f.source("subagents", "acme-agents")
+	if s == nil || s["format"] != "claude-md" || f.source("skills", "acme-agents") != nil {
+		t.Fatalf("source = %v", s)
+	}
+	f.verb("subagents.sources.preview", map[string]any{"id": "acme-agents", "ref": "v2"})
+	if d := res(last()); fmt.Sprint(d["added"]) == "[]" || fmt.Sprint(d["described"]) == "[]" {
+		t.Errorf("diff = %v", d)
+	}
+	f.verb("subagents.sources.check", map[string]any{})
+	if r := res(last()); len(r["sources"].([]any)) != 1 {
+		t.Errorf("check = %v", r)
+	}
+
+	// A workspace gets a link for the claude-md agent, nothing for the codex one.
+	f.mu.Lock()
+	next := clone(f.cfg)
+	next["workspaces"].(map[string]any)["api"] = map[string]any{"path": "acme/api", "repo": "", "env": map[string]any{}}
+	sourcesOf(next, "subagents")["acme-agents"].(map[string]any)["attached"].(map[string]any)["reviewer"].(map[string]any)["workspaces"] =
+		map[string]any{"api": "link"}
+	f.replace(next)
+	f.mu.Unlock()
+	_, out := f.verb("workspaces.report", map[string]any{"id": "api"})
+	defs := out.(map[string]any)["report"].(map[string]any)["subagents"].(map[string]any)["entries"].(map[string]any)
+	if e, _ := defs["acme-agents/reviewer"].(map[string]any); e == nil ||
+		fmt.Sprint(e["files"]) != "map[.example/agents/reviewer.md:link:~/.local/share/berth/subagents/reviewer]" {
+		t.Errorf("report = %v", defs)
+	}
+	f.verb("workspaces.forget", map[string]any{"id": "api"})
+	waitFakeJobs(t, f)
+	if a := f.source("subagents", "acme-agents")["attached"].(map[string]any)["reviewer"].(map[string]any); len(a["workspaces"].(map[string]any)) != 0 {
+		t.Errorf("forget kept %v", a)
+	}
+	if code, _ := f.verb("subagents.sources.remove", map[string]any{"id": "acme-agents"}); code != http.StatusOK || f.source("subagents", "acme-agents") != nil {
+		t.Errorf("remove = %d", code)
+	}
+}
+
 func TestFakeWorkspaceAttachments(t *testing.T) {
 	f := newFake("normal")
 	f.step = 0
@@ -501,7 +579,7 @@ func TestFakeWorkspaceAttachments(t *testing.T) {
 	next := clone(f.cfg)
 	next["workspaces"].(map[string]any)["acme-api"] = map[string]any{"path": "acme/api", "repo": "https://github.com/acme/api",
 		"env": map[string]any{}, "instructions": map[string]any{"shared": false}}
-	sourcesOf(next)["acme-eng-skills"] = map[string]any{"repo": "https://github.com/acme/eng-skills", "ref": "main", "path": "",
+	sourcesOf(next, "skills")["acme-eng-skills"] = map[string]any{"repo": "https://github.com/acme/eng-skills", "ref": "main", "path": "",
 		"commit": fakeCommit, "found": map[string]any{
 			"changelog":     map[string]any{"path": "changelog", "description": "Keep CHANGELOG.md"},
 			"release-notes": map[string]any{"path": "release-notes", "description": "Notes"}},
@@ -539,13 +617,13 @@ func TestFakeWorkspaceAttachments(t *testing.T) {
 		t.Error("overwrite kept the edit")
 	}
 	resolve("release")
-	if _, ok := sourcesOf(f.cfg)["acme-eng-skills"].(map[string]any)["attached"].(map[string]any)["release-notes"]; ok {
+	if _, ok := sourcesOf(f.cfg, "skills")["acme-eng-skills"].(map[string]any)["attached"].(map[string]any)["release-notes"]; ok {
 		t.Error("release kept a workspace-only attachment")
 	}
 
 	f.verb("workspaces.forget", map[string]any{"id": "acme-api"})
 	waitFakeJobs(t, f)
-	a := sourcesOf(f.cfg)["acme-eng-skills"].(map[string]any)["attached"].(map[string]any)["changelog"].(map[string]any)
+	a := sourcesOf(f.cfg, "skills")["acme-eng-skills"].(map[string]any)["attached"].(map[string]any)["changelog"].(map[string]any)
 	if len(a["workspaces"].(map[string]any)) != 0 || len(f.cfg["mcp"].(map[string]any)["workspaces"].(map[string]any)) != 0 {
 		t.Errorf("forget kept references: %v %v", a, f.cfg["mcp"])
 	}

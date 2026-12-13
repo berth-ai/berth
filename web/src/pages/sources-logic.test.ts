@@ -1,3 +1,4 @@
+import { SUBAGENTS } from "./section-logic";
 import { describe, expect, it } from "vitest";
 import type { AgentPackage, Job, Source, SourceCheck, SourceDiff } from "@/api/types";
 import {
@@ -211,6 +212,9 @@ describe("previews and results", () => {
       "x added; 2 skills attached to all agents. Skipped c: another source already provides it.",
     );
     expect(addedText({ id: "x", attached: [], skipped: [] })).toBe("x added.");
+    expect(addedText({ id: "x", attached: ["a"], held: ["b", "c"] }, SUBAGENTS)).toBe(
+      "x added; 1 subagent attached to all agents. Held back b, c: they set risky keys; attach them on the source's page.",
+    );
     expect(updatedText({ changed: false })).toBe("Already up to date.");
     expect(updatedText({ id: "x", commit: C1, changed: true, missing: [] })).toBe(
       "x updated to 0123456789ab.",

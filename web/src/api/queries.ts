@@ -43,14 +43,14 @@ export const keys = {
   candidates: ["workspace-candidates"],
   orcaDevices: ["orca-devices"],
   orcaStatus: ["orca-status"],
-  skillsCheck: ["skills-check"],
+  sourcesCheck: (section: string) => [`${section}-check`],
 } as const;
 
-/** useSkillsCheck is the last skills.sources.check of this panel session,
- * which the Skills page stores; nothing fetches it. */
-export function useSkillsCheck() {
+/** useSourcesCheck is the last <section>.sources.check of this panel
+ * session, which the Skills or Subagents page stores; nothing fetches it. */
+export function useSourcesCheck(section: "skills" | "subagents") {
   return useQuery<SourceCheck[]>({
-    queryKey: keys.skillsCheck,
+    queryKey: keys.sourcesCheck(section),
     queryFn: skipToken,
     staleTime: Infinity,
     gcTime: Infinity,

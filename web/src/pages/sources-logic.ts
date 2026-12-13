@@ -13,6 +13,7 @@ import type {
 } from "@/api/types";
 import { count } from "@/lib/format";
 import type { Tone } from "@/lib/notify";
+import { type Section, SKILLS } from "./section-logic";
 import { reachLabel, shortCommit, sourceTitle } from "./skills-logic";
 
 /** SUGGESTED is the source the Skills page offers until it is added. */
@@ -74,9 +75,9 @@ export const missingNames = (s: Source): string[] =>
     .sort();
 
 /** sourceSummary is "N skills · M attached". */
-export function sourceSummary(s: Source): string {
-  const skills = Object.values(s.found ?? {}).filter((f) => !f.error).length;
-  return `${count(skills, "skill", "skills")} · ${Object.keys(s.attached ?? {}).length} attached`;
+export function sourceSummary(s: Source, sec: Section = SKILLS): string {
+  const n = Object.values(s.found ?? {}).filter((f) => !f.error).length;
+  return `${count(n, sec.unit, sec.units)} · ${Object.keys(s.attached ?? {}).length} attached`;
 }
 
 export interface AttachedRow {
@@ -138,6 +139,10 @@ const at = (id: string, name: string, v: object | null) => ({
   skills: { sources: { [id]: { attached: { [name]: v } } } },
 });
 
+/** inSection moves a patch the helpers here build for skills to sec. */
+export const inSection = (sec: Section, patch: { skills: object }): object =>
+  sec.key === "skills" ? patch : { [sec.key]: patch.skills };
+
 /** detachPatch removes an attachment. */
 export const detachPatch = (id: string, name: string) => at(id, name, null);
 
@@ -198,15 +203,18 @@ export const dropsAttached = (d: SourceDiff): string[] =>
     .map((r) => r.name)
     .sort();
 
-/** addedText is the toast after skills.sources.add. */
-export function addedText(r: SourceResult): string {
+/** addedText is the toast after skills.sources.add or subagents.sources.add. */
+export function addedText(r: SourceResult, sec: Section = SKILLS): string {
   const n = r.attached?.length ?? 0;
   const skipped = r.skipped?.length
     ? ` Skipped ${r.skipped.join(", ")}: another source already provides ${r.skipped.length === 1 ? "it" : "them"}.`
     : "";
+  const held = r.held?.length
+    ? ` Held back ${r.held.join(", ")}: ${r.held.length === 1 ? "it sets" : "they set"} risky keys; attach ${r.held.length === 1 ? "it" : "them"} on the source's page.`
+    : "";
   return n
-    ? `${r.id} added; ${count(n, "skill", "skills")} attached to all agents.${skipped}`
-    : `${r.id} added.${skipped}`;
+    ? `${r.id} added; ${count(n, sec.unit, sec.units)} attached to all agents.${skipped}${held}`
+    : `${r.id} added.${skipped}${held}`;
 }
 
 /** updatedText is the toast after skills.sources.update. */
@@ -222,9 +230,6 @@ export function updatedText(r: SourceResult): string {
 /** sourceIdError mirrors config.WorkspaceIDPattern. */
 export const sourceIdError = (id: string) =>
   /^[a-z0-9][a-z0-9-]{0,63}$/.test(id) ? "" : "Use 1 to 64 lowercase letters, digits and dashes.";
-
-/** exportPath is where the agent's home keeps an attached skill (skills.StoreDir). */
-export const exportPath = (id: string, name: string) => `~/.local/share/berth/skills/${id}/${name}`;
 
 /** SkillFilter narrows a source's skills: every one, or the attached ones. */
 export type SkillFilter = "all" | "attached";

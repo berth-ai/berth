@@ -35,7 +35,7 @@ import { WorkspaceEnv } from "./workspace-env";
 import { WorkspaceInstructions } from "./workspace-instructions";
 import { WorkspaceMcp } from "./workspace-mcp";
 import { OrcaFact } from "./workspace-orca";
-import { WorkspaceSkills } from "./workspace-skills";
+import { WorkspaceSkills, WorkspaceSubagents } from "./workspace-skills";
 import {
   gitSummary,
   launchAgents,
@@ -90,7 +90,7 @@ export function WorkspacePage({
   const forget = () =>
     ask({
       title: `Forget ${id}?`,
-      body: `Berth stops its terminal session and forgets the workspace. The folder /workspaces/${ws.path} and its files stay; you can adopt it again. Berth also removes the skills, links and MCP entries it placed there; a vendored skill you edited stays.`,
+      body: `Berth stops its terminal session and forgets the workspace. The folder /workspaces/${ws.path} and its files stay; you can adopt it again. Berth also removes the skills, subagents, links and MCP entries it placed there; a vendored copy you edited stays.`,
       confirm: "Forget",
       danger: true,
       action: async () => {
@@ -127,11 +127,12 @@ export function WorkspacePage({
         label="Workspace view"
         value={tab}
         onChange={onTab}
-        className="w-full max-w-[44rem]"
+        className="w-full max-w-[50rem]"
         options={[
           { value: "overview", label: "Overview" },
           { value: "terminal", label: "Terminal" },
           { value: "skills", label: "Skills" },
+          { value: "subagents", label: "Subagents" },
           { value: "mcp", label: "MCP" },
           { value: "instructions", label: "Instructions" },
           { value: "env", label: "Env" },
@@ -141,6 +142,8 @@ export function WorkspacePage({
         <WorkspaceTerminal id={id} st={st} />
       ) : tab === "skills" ? (
         <WorkspaceSkills id={id} />
+      ) : tab === "subagents" ? (
+        <WorkspaceSubagents id={id} />
       ) : tab === "mcp" ? (
         <WorkspaceMcp id={id} />
       ) : tab === "instructions" ? (
@@ -202,8 +205,8 @@ function Overview({
       ) : null}
       {st?.exists && !st.writable ? (
         <InlineAlert tone="warn">
-          Berth can't write here: skills, MCP and instructions can't be attached until agent can
-          write /workspaces/{ws.path}.
+          Berth can't write here: skills, subagents, MCP and instructions can't be attached until
+          agent can write /workspaces/{ws.path}.
         </InlineAlert>
       ) : null}
       <PanelCard title="Overview">

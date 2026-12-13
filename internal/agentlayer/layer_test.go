@@ -33,7 +33,8 @@ func fakeSet(t *testing.T) (Builder, string) {
 			"schema":  1,
 			"servers": map[string]any{"mcp-b": map[string]any{"id": "bee", "bin": "b-mcp", "icon": "upstash"}},
 			"agents": map[string]any{"agent-a": map[string]any{
-				"skills": map[string]any{"dir": "~/.x/skills", "project": ".x/skills"},
+				"skills":    map[string]any{"dir": "~/.x/skills", "project": ".x/skills"},
+				"subagents": map[string]any{"format": "gemini-md", "dir": "~/.x/agents", "project": ".x/agents", "copy": true},
 				"mcp": map[string]any{"file": "~/.x/config.toml", "style": "codex-toml",
 					"project": map[string]any{"file": ".x/config.toml", "trust": true}},
 				"icon": "claude", "instructions": "CLAUDE.md"}},
@@ -83,6 +84,10 @@ func TestPackages(t *testing.T) {
 	if p := pkgs[0]; p.SkillsDir != "~/.x/skills" || p.SkillsVia != nil || p.SkillsProject != ".x/skills" ||
 		p.MCPProject != ".x/config.toml" || !p.MCPTrust {
 		t.Errorf("skills and mcp fields = %+v", p)
+	}
+	if p := pkgs[0]; p.SubagentsFormat != "gemini-md" || p.SubagentsDir != "~/.x/agents" || p.SubagentsVia != nil ||
+		p.SubagentsProject != ".x/agents" || !p.SubagentsCopy || pkgs[1].SubagentsFormat != "" {
+		t.Errorf("subagents fields = %+v", p)
 	}
 	if keys, _ := b.KeyNames(nil); !slices.Equal(keys, []string{"A_KEY"}) {
 		t.Errorf("keys = %v", keys)

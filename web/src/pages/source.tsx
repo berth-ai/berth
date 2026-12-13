@@ -16,6 +16,7 @@ import { LogViewer } from "@/components/log-viewer";
 import { Page, PageHeader } from "@/components/page";
 import { PanelCard } from "@/components/panel-card";
 import { Segmented } from "@/components/segmented";
+import { StatusBadge } from "@/components/status-badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import {
   Dialog,
@@ -43,15 +44,22 @@ import { AttachPicker } from "./attach-picker";
 import { AttachedSwitch } from "./attached-switch";
 import { targetsText, wsConflicts } from "./attachments-logic";
 import {
+  exportPath,
+  formatLabel,
+  listPath,
+  reachFor,
+  type Section,
+  SKILLS,
+  sourcesOf,
+} from "./section-logic";
+import {
   commitUrl,
   isWellKnown,
   refError,
   repoHome,
   shortCommit,
-  skillAgents,
   sourceTitle,
   treeUrl,
-  unsupportedAgents,
 } from "./skills-logic";
 import {
   attachPatch,
@@ -59,8 +67,8 @@ import {
   detachPatch,
   diffOf,
   dropsAttached,
-  exportPath,
   filterRows,
+  inSection,
   foundRows,
   missingNames,
   type SkillFilter,
@@ -102,21 +110,31 @@ function ExternalAnchor({ href, children }: { href: string; children: ReactNode 
   );
 }
 
-const BackToSkills = () => (
+const BackTo = ({ sec }: { sec: Section }) => (
   <Link
-    to="/skills"
+    to={listPath(sec)}
     className={buttonVariants({ variant: "ghost", size: "sm", className: "-ml-2" })}
   >
     <ChevronLeft aria-hidden className="size-3.25" strokeWidth={1.6} />
-    Skills
+    {sec.title}
   </Link>
 );
 
 /** SourcePage is one skill source: its facts, its last scan with who gets
  * each skill, searchable and narrowed to the attached ones, the
  * attachments an update left missing, and Update, Change ref and Remove
- * (DESIGN.md §4). query prefills the search. */
-export function SourcePage({ id, query: initialQuery = "" }: { id: string; query?: string }) {
+ * (DESIGN.md §4). query prefills the search. With sec, it is a source of
+ * that section: a subagents source also shows its format and marks the
+ * definitions that set risky keys. */
+export function SourcePage({
+  sec = SKILLS,
+  id,
+  query: initialQuery = "",
+}: {
+  sec?: Section;
+  id: string;
+  query?: string;
+}) {
   const config = useConfig();
   const status = useStatus();
   const navigate = useNavigate();
@@ -126,12 +144,14 @@ export function SourcePage({ id, query: initialQuery = "" }: { id: string; query
   const [confirmDialog, confirm] = useConfirm();
   const [query, setQuery] = useState(initialQuery);
   const [filter, setFilter] = useState<SkillFilter>("all");
-  const sources = config.data?.config.skills?.sources;
+  const sources = sourcesOf(config.data?.config, sec);
   const source = sources?.[id];
-  useTitle(source ? sourceTitle(source) : "Skill source");
+  const unitTitle = sec.unit[0]!.toUpperCase() + sec.unit.slice(1);
+  useTitle(source ? sourceTitle(source) : `${unitTitle} source`);
   const packages = status.data?.packages ?? [];
-  const agents = skillAgents(packages);
-  const unsupported = unsupportedAgents(packages);
+  const { agents, unsupported } = reachFor(sec, packages, source);
+  const apply = (patch: { skills: object }, done: string) =>
+    applyAndNotify(inSection(sec, patch), done);
 
   if (!config.data)
     return (
@@ -142,12 +162,12 @@ export function SourcePage({ id, query: initialQuery = "" }: { id: string; query
   if (!source)
     return (
       <Page>
-        <PageHeader title="Skill source" back={<BackToSkills />} />
+        <PageHeader title={`${unitTitle} source`} back={<BackTo sec={sec} />} />
         <EmptyState
           text={`There is no source named ${id}.`}
           action={
-            <Link to="/skills" className="font-medium text-accent-text">
-              Back to Skills
+            <Link to={listPath(sec)} className="font-medium text-accent-text">
+              Back to {sec.title}
             </Link>
           }
         />
@@ -166,10 +186,10 @@ export function SourcePage({ id, query: initialQuery = "" }: { id: string; query
   const detach = (name: string) =>
     confirm({
       title: `Detach ${name}?`,
-      body: "Berth removes it from every agent and workspace and deletes its copy. A vendored copy with local edits stays until you resolve it on the workspace's Skills tab.",
+      body: `Berth removes it from every agent and workspace and deletes its copy. A vendored copy with local edits stays until you resolve it on the workspace's ${sec.title} tab.`,
       confirm: "Detach",
       danger: true,
-      action: () => applyAndNotify(detachPatch(id, name), `${name} detached.`),
+      action: () => apply(detachPatch(id, name), `${name} detached.`),
     });
 
   return (
@@ -181,7 +201,7 @@ export function SourcePage({ id, query: initialQuery = "" }: { id: string; query
             ? `${id} · the skills this website publishes`
             : `${id} · ${source.path || "the whole repository"} at ${source.ref}`
         }
-        back={<BackToSkills />}
+        back={<BackTo sec={sec} />}
         actions={
           <>
             <Button onClick={() => setUpdating("update")}>Update</Button>
@@ -208,7 +228,7 @@ export function SourcePage({ id, query: initialQuery = "" }: { id: string; query
                     </ExternalAnchor>,
                   ],
                   ["Digest", <Mono key="digest">{source.commit}</Mono>],
-                  ["Store", <Mono key="store">{exportPath(id, "<skill>")}</Mono>],
+                  ["Store", <Mono key="store">{exportPath(sec, id, "<skill>")}</Mono>],
                 ]
               : [
                   [
@@ -238,7 +258,16 @@ export function SourcePage({ id, query: initialQuery = "" }: { id: string; query
                       <Mono key="folder">{source.path || "/"}</Mono>
                     ),
                   ],
-                  ["Store", <Mono key="store">{exportPath(id, "<skill>")}</Mono>],
+                  ...(source.format
+                    ? ([["Format", <Mono key="format">{formatLabel(source.format)}</Mono>]] as [
+                        string,
+                        ReactNode,
+                      ][])
+                    : []),
+                  [
+                    "Store",
+                    <Mono key="store">{exportPath(sec, id, `<${sec.unit}>`, source.format)}</Mono>,
+                  ],
                 ]
           }
         />
@@ -250,15 +279,21 @@ export function SourcePage({ id, query: initialQuery = "" }: { id: string; query
           {missing.length === 1 ? "it" : "them"}.
         </InlineAlert>
       ) : null}
+      {sec.key === "subagents" && agents.length === 0 ? (
+        <InlineAlert tone="info">
+          No installed agent reads {source.format} definitions, so they can go only to workspaces
+          for now.
+        </InlineAlert>
+      ) : null}
       <PanelCard
-        title="Skills"
-        badge={<span className="text-xs text-fg-muted">{sourceSummary(source)}</span>}
+        title={sec.title}
+        badge={<span className="text-xs text-fg-muted">{sourceSummary(source, sec)}</span>}
         actions={
           <div className="flex flex-wrap items-center gap-2.5">
             <Input
               type="search"
-              aria-label="Search skills"
-              placeholder="Search skills"
+              aria-label={`Search ${sec.units}`}
+              placeholder={`Search ${sec.units}`}
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               className="h-7 w-48 max-sm:w-full"
@@ -281,10 +316,10 @@ export function SourcePage({ id, query: initialQuery = "" }: { id: string; query
           <EmptyState
             text={
               query.trim()
-                ? `No skill matches "${query.trim()}".`
+                ? `No ${sec.unit} matches "${query.trim()}".`
                 : filter === "attached"
-                  ? "No skill from this source is attached yet."
-                  : "This source holds no skills at its commit."
+                  ? `No ${sec.unit} from this source is attached yet.`
+                  : `This source holds no ${sec.units} at its commit.`
             }
             action={
               query.trim() || filter === "attached" ? (
@@ -296,16 +331,16 @@ export function SourcePage({ id, query: initialQuery = "" }: { id: string; query
                     setFilter("all");
                   }}
                 >
-                  Show all skills
+                  Show all {sec.units}
                 </Button>
               ) : undefined
             }
           />
         ) : (
-          <Table aria-label="Skills in this source">
+          <Table aria-label={`${sec.title} in this source`}>
             <TableHeader>
               <TableRow>
-                <TableHead>Skill</TableHead>
+                <TableHead>{unitTitle}</TableHead>
                 <TableHead>Attached to</TableHead>
                 <TableHead>Enabled</TableHead>
                 <TableHead>
@@ -332,6 +367,7 @@ export function SourcePage({ id, query: initialQuery = "" }: { id: string; query
                     </TableCell>
                     <TableCell data-label="Enabled">
                       <AttachedSwitch
+                        sec={sec}
                         id={id}
                         name={name}
                         attachment={attachment}
@@ -382,12 +418,18 @@ export function SourcePage({ id, query: initialQuery = "" }: { id: string; query
                               <ExternalLink aria-hidden className="size-3" strokeWidth={1.8} />
                             </a>
                           ) : null}
+                          {found.risky?.length ? <StatusBadge state="risky" small /> : null}
                         </span>
                         <span
                           className={cn("text-xs", found.error ? "text-warn" : "text-fg-muted")}
                         >
                           {found.error ?? found.description}
                         </span>
+                        {found.risky?.length && !found.error ? (
+                          <span className="text-xs text-warn">
+                            Sets <span className="font-mono">{found.risky.join(", ")}</span>
+                          </span>
+                        ) : null}
                       </div>
                     </TableCell>
                     <TableCell
@@ -403,6 +445,7 @@ export function SourcePage({ id, query: initialQuery = "" }: { id: string; query
                     <TableCell data-label="Enabled">
                       {attachment ? (
                         <AttachedSwitch
+                          sec={sec}
                           id={id}
                           name={name}
                           attachment={attachment}
@@ -431,16 +474,18 @@ export function SourcePage({ id, query: initialQuery = "" }: { id: string; query
       </PanelCard>
       {picking ? (
         <AttachPicker
+          sec={sec}
           name={picking}
           source={id}
           attachment={source.attached?.[picking] ?? null}
           agents={agents}
           unsupported={unsupported}
+          risky={source.found?.[picking]?.risky ?? []}
           taken={conflicts(sources, id, picking, agents)}
           workspaces={Object.keys(config.data.config.workspaces ?? {}).sort()}
           wsTaken={wsConflicts(sources, id, picking)}
           onSave={(next, ws) =>
-            applyAndNotify(
+            apply(
               attachPatch(id, picking, next, source.attached?.[picking] ?? null, ws),
               attachedText(picking, next, ws, agents),
             )
@@ -450,6 +495,7 @@ export function SourcePage({ id, query: initialQuery = "" }: { id: string; query
       ) : null}
       {updating ? (
         <UpdateDialog
+          sec={sec}
           id={id}
           source={source}
           changeRef={updating === "ref"}
@@ -458,10 +504,11 @@ export function SourcePage({ id, query: initialQuery = "" }: { id: string; query
       ) : null}
       {removing ? (
         <RemoveSourceDialog
+          sec={sec}
           id={id}
           source={source}
           onClose={() => setRemoving(false)}
-          onRemoved={() => void navigate({ to: "/skills" })}
+          onRemoved={() => void navigate({ to: listPath(sec) })}
         />
       ) : null}
       {confirmDialog}
@@ -472,11 +519,13 @@ export function SourcePage({ id, query: initialQuery = "" }: { id: string; query
 /** UpdateDialog previews a source at its ref, or at a new one (changeRef),
  * shows what changes and applies exactly the previewed commit. */
 export function UpdateDialog({
+  sec = SKILLS,
   id,
   source,
   changeRef,
   onClose,
 }: {
+  sec?: Section;
   id: string;
   source: Source;
   changeRef: boolean;
@@ -498,7 +547,11 @@ export function UpdateDialog({
     setFailed("");
     if (e) return;
     setBusy(true);
-    const finished = await runJob("skills.sources.preview", site ? { id } : { id, ref: r }, setJob);
+    const finished = await runJob(
+      `${sec.key}.sources.preview`,
+      site ? { id } : { id, ref: r },
+      setJob,
+    );
     setBusy(false);
     if (!finished) return;
     const d = diffOf(finished);
@@ -516,7 +569,7 @@ export function UpdateDialog({
     if (!diff) return;
     setBusy(true);
     const finished = await runJob(
-      "skills.sources.update",
+      `${sec.key}.sources.update`,
       site ? { id, commit: diff.commit } : { id, ref: diff.ref, commit: diff.commit },
       setJob,
     );
@@ -575,7 +628,7 @@ export function UpdateDialog({
             <code className={mono}>{shortCommit(diff.commit)}</code>.
           </p>
         ) : null}
-        {diff?.changed ? <DiffView diff={diff} /> : null}
+        {diff?.changed ? <DiffView diff={diff} sec={sec} /> : null}
         {lost.length ? (
           <InlineAlert tone="warn">
             {lost.join(", ")} {lost.length === 1 ? "is" : "are"} attached and will be missing:
@@ -605,12 +658,15 @@ export function UpdateDialog({
 }
 
 /** DiffView is a preview's commit range and each kind of change. */
-function DiffView({ diff }: { diff: SourceDiff }) {
+function DiffView({ diff, sec }: { diff: SourceDiff; sec: Section }) {
   const kinds: [string, DiffRow[]][] = [
     ["Added", diff.added],
     ["Removed", diff.removed],
     ["Moved", diff.moved],
-    ["Description changed", diff.described],
+    [
+      sec.key === "skills" ? "Description changed" : "Description or risky keys changed",
+      diff.described,
+    ],
   ];
   const changes = kinds.filter(([, rows]) => rows.length);
   return (
@@ -643,6 +699,7 @@ function DiffView({ diff }: { diff: SourceDiff }) {
                   {r.attached ? (
                     <span className="text-xs font-medium text-accent-text">attached</span>
                   ) : null}
+                  {r.risky?.length ? <StatusBadge state="risky" small /> : null}
                   <span className={cn("text-xs", r.error ? "text-warn" : "text-fg-muted")}>
                     {r.from ? `${r.from} → ${r.path}` : (r.error ?? r.description ?? r.path)}
                   </span>
@@ -652,7 +709,7 @@ function DiffView({ diff }: { diff: SourceDiff }) {
           </section>
         ))
       ) : (
-        <p className="text-fg-muted">No skill changed between these commits.</p>
+        <p className="text-fg-muted">No {sec.unit} changed between these commits.</p>
       )}
     </div>
   );
@@ -661,11 +718,13 @@ function DiffView({ diff }: { diff: SourceDiff }) {
 /** RemoveSourceDialog removes a source; with skills attached, the user
  * types its id first. */
 export function RemoveSourceDialog({
+  sec = SKILLS,
   id,
   source,
   onClose,
   onRemoved,
 }: {
+  sec?: Section;
   id: string;
   source: Source;
   onClose: () => void;
@@ -680,7 +739,7 @@ export function RemoveSourceDialog({
   const remove = async () => {
     setBusy(true);
     try {
-      await verb("skills.sources.remove", { id });
+      await verb(`${sec.key}.sources.remove`, { id });
       notify(`${id} removed.${BG}`);
       await queryClient.invalidateQueries({ queryKey: keys.config });
       onRemoved();
@@ -698,7 +757,7 @@ export function RemoveSourceDialog({
         </DialogHeader>
         <p>
           {attached
-            ? `Berth detaches its ${count(attached, "skill", "skills")} from every agent and deletes their copies.`
+            ? `Berth detaches its ${count(attached, sec.unit, sec.units)} from every agent and deletes their copies.`
             : "Nothing from it is attached; Berth forgets the source."}
         </p>
         {attached ? (

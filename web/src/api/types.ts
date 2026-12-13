@@ -91,6 +91,13 @@ export interface AgentPackage {
   skills_project?: string;
   mcp_project?: string;
   mcp_trust?: boolean;
+  /** The agent's subagent definitions: their format, its folders for them,
+   * the agents whose folder it reads too, and copies instead of links. */
+  subagents_format?: string;
+  subagents_dir?: string;
+  subagents_via?: string[];
+  subagents_project?: string;
+  subagents_copy?: boolean;
   /** instructions is the agent's instruction file at a workspace's root. */
   instructions?: string;
   icon?: string;
@@ -108,10 +115,13 @@ export interface McpServer {
   enabled: boolean;
 }
 
-/** Found is one SKILL.md of a source's last scan; an error row cannot be attached. */
+/** Found is one SKILL.md, or one subagent definition, of a source's last
+ * scan; an error row cannot be attached. */
 export interface Found {
   path: string;
   description?: string;
+  /** A definition's keys that run code or widen permissions. */
+  risky?: string[];
   error?: string;
   /** A well-known source's skill: the artifact Berth downloads, its digest and type. */
   url?: string;
@@ -152,6 +162,7 @@ export interface DiffRow {
   path: string;
   from?: string;
   description?: string;
+  risky?: string[];
   error?: string;
   attached: boolean;
 }
@@ -237,6 +248,8 @@ export interface SourceResult {
   revision?: number;
   attached?: string[];
   skipped?: string[];
+  /** Definitions attach_all held back because they set risky keys. */
+  held?: string[];
   missing?: string[];
 }
 
@@ -246,6 +259,16 @@ export interface WorkspaceSkill {
   mode: SkillMode;
   links?: string[] | null;
   dir?: string;
+  edited?: boolean;
+}
+
+/** WorkspaceSubagent is one definition Berth placed in a workspace
+ * (wsstate.Subagent): its files by path, each "link:<target>" or
+ * "sha256:<hex>". */
+export interface WorkspaceSubagent {
+  name: string;
+  mode: SkillMode;
+  files?: Record<string, string> | null;
   edited?: boolean;
 }
 
@@ -264,6 +287,13 @@ export interface WorkspaceReport {
   skills: {
     path?: string;
     entries?: Record<string, WorkspaceSkill> | null;
+    skipped?: Record<string, string> | null;
+    error?: string;
+  };
+  // An older broker omits it.
+  subagents?: {
+    path?: string;
+    entries?: Record<string, WorkspaceSubagent> | null;
     skipped?: Record<string, string> | null;
     error?: string;
   };

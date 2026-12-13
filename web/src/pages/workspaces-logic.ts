@@ -99,6 +99,7 @@ export const WORKSPACE_TABS = [
   "overview",
   "terminal",
   "skills",
+  "subagents",
   "mcp",
   "instructions",
   "env",

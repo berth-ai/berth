@@ -14,6 +14,7 @@ import {
   SlidersHorizontal,
   Sparkles,
   SquareTerminal,
+  UsersRound,
   Wrench,
 } from "lucide-react";
 import { post } from "@/api/request";
@@ -35,6 +36,7 @@ const NAV = [
   { to: "/agents", label: "Agents", icon: Bot },
   { to: "/mcp", label: "MCP servers", icon: Plug },
   { to: "/skills", label: "Skills", icon: Sparkles },
+  { to: "/subagents", label: "Subagents", icon: UsersRound },
   { to: "/tools", label: "Tools", icon: Wrench },
   { to: "/updates", label: "Updates", icon: CircleArrowUp },
   { to: "/accounts", label: "Accounts", icon: CircleUser },

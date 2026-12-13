@@ -1,15 +1,18 @@
 import { useState } from "react";
 import type { Attachment } from "@/api/types";
 import { OnOffSwitch } from "@/components/on-off-switch";
-import { enabledPatch } from "./sources-logic";
+import { type Section, SKILLS } from "./section-logic";
+import { enabledPatch, inSection } from "./sources-logic";
 
 /** AttachedSwitch turns one attachment on or off, saving at once. */
 export function AttachedSwitch({
+  sec = SKILLS,
   id,
   name,
   attachment,
   onApply,
 }: {
+  sec?: Section;
   id: string;
   name: string;
   attachment: Attachment;
@@ -18,7 +21,10 @@ export function AttachedSwitch({
   const [pending, setPending] = useState<boolean | null>(null);
   const toggle = async (on: boolean) => {
     setPending(on);
-    await onApply(enabledPatch(id, name, on), `${name}${on ? " is on." : " is off."}`);
+    await onApply(
+      inSection(sec, enabledPatch(id, name, on)),
+      `${name}${on ? " is on." : " is off."}`,
+    );
     setPending(null);
   };
   return (

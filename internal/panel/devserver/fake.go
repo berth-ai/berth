@@ -9,6 +9,7 @@ import (
 	"maps"
 	"net/http"
 	"net/url"
+	"path"
 	"reflect"
 	"slices"
 	"strconv"
@@ -353,42 +354,50 @@ func (f *fake) verb(name string, in map[string]any) (int, any) {
 		}
 		delete(f.identities, host)
 		return http.StatusOK, map[string]any{"host": host}
-	case "skills.sources.preview", "skills.sources.update":
-		if id := str(in["id"]); (id != "" || name == "skills.sources.update") && f.source(id) == nil {
+	case "skills.sources.preview", "skills.sources.update", "subagents.sources.preview", "subagents.sources.update":
+		sec := sectionOf(name)
+		if id := str(in["id"]); (id != "" || strings.HasSuffix(name, ".update")) && f.source(sec, id) == nil {
 			return http.StatusNotFound, apiError("unknown_source", "No source named "+id)
 		}
+		if bad := checkFormat(sec, in); in["id"] == nil && bad != nil {
+			return http.StatusBadRequest, bad
+		}
 		return f.start(name, in)
-	case "skills.sources.check":
+	case "skills.sources.check", "subagents.sources.check":
 		return f.start(name, in)
-	case "skills.sources.update_all":
+	case "skills.sources.update_all", "subagents.sources.update_all":
 		ups, _ := in["updates"].([]any)
 		if len(ups) == 0 {
 			return http.StatusBadRequest, fieldError("invalid_request", "updates", "List 1 to 256 sources to update")
 		}
 		for _, u := range ups {
 			id := str(u.(map[string]any)["id"])
-			if f.source(id) == nil {
+			if f.source(sectionOf(name), id) == nil {
 				return http.StatusNotFound, apiError("unknown_source", "No source named "+id)
 			}
 		}
 		return f.start(name, in)
-	case "skills.sources.add":
-		if other := f.tracking(str(in["repo"]), str(in["ref"]), str(in["path"])); other != "" {
+	case "skills.sources.add", "subagents.sources.add":
+		sec := sectionOf(name)
+		if bad := checkFormat(sec, in); bad != nil {
+			return http.StatusBadRequest, bad
+		}
+		if other := f.tracking(sec, str(in["repo"]), str(in["ref"]), str(in["path"]), str(in["format"])); other != "" {
 			return http.StatusBadRequest, fieldError("source_exists", "repo", "Source "+other+" already tracks this repository at that ref and path")
 		}
-		if id := str(in["id"]); id != "" && f.source(id) != nil {
+		if id := str(in["id"]); id != "" && f.source(sec, id) != nil {
 			return http.StatusBadRequest, fieldError("id_exists", "id", "A source named "+id+" exists; choose another id")
 		}
 		return f.start(name, in)
-	case "skills.sources.remove":
-		id := str(in["id"])
-		if f.source(id) == nil {
+	case "skills.sources.remove", "subagents.sources.remove":
+		sec, id := sectionOf(name), str(in["id"])
+		if f.source(sec, id) == nil {
 			return http.StatusNotFound, apiError("unknown_source", "No source named "+id)
 		}
 		next := clone(f.cfg)
-		delete(sourcesOf(next), id)
+		delete(sourcesOf(next, sec), id)
 		f.replace(next)
-		f.start("skills.sync", nil)
+		f.start(sec+".sync", nil)
 		return http.StatusOK, map[string]any{"id": id, "revision": f.cfg["revision"]}
 	case "config.upgrade":
 		cfg, _ := in["config"].(map[string]any)
@@ -504,7 +513,7 @@ func (f *fake) verb(name string, in map[string]any) (int, any) {
 			return http.StatusNotFound, apiError("unknown_workspace", "No workspace named "+id)
 		}
 		return http.StatusOK, map[string]any{"report": f.report(id)}
-	case "skills.vendor.resolve":
+	case "skills.vendor.resolve", "subagents.vendor.resolve":
 		switch {
 		case in["action"] != "overwrite" && in["action"] != "release":
 			return http.StatusBadRequest, fieldError("invalid_request", "action", "The action must be overwrite or release")
@@ -588,9 +597,13 @@ func (f *fake) apply(in map[string]any) (int, any) {
 		}
 	}
 	syncSkills := !reflect.DeepEqual(f.cfg["skills"], next["skills"])
+	syncSubagents := !reflect.DeepEqual(f.cfg["subagents"], next["subagents"])
 	code, out := f.replace(next)
 	if syncSkills {
 		f.start("skills.sync", nil)
+	}
+	if syncSubagents {
+		f.start("subagents.sync", nil)
 	}
 	return code, out
 }
@@ -687,11 +700,13 @@ func (f *fake) packages() []map[string]any {
 	pkgs := []map[string]any{
 		{"package": "@example/agent-cli", "name": "Example Agent", "kind": "agent", "version": "2.1.0", "origin": "locked", "enabled": !off["@example/agent-cli"], "icon": "claude", "instructions": "CLAUDE.md",
 			"bins": []string{"example"}, "keys": []map[string]any{{"name": "EXAMPLE_API_KEY", "set": f.keys["EXAMPLE_API_KEY"]}},
-			"skills_dir": "~/.example/skills", "skills_project": ".example/skills", "mcp_project": ".mcp.json"},
+			"skills_dir": "~/.example/skills", "skills_project": ".example/skills", "mcp_project": ".mcp.json",
+			"subagents_format": "claude-md", "subagents_dir": "~/.example/agents", "subagents_project": ".example/agents"},
 		{"package": "@example/other-cli", "name": "Other Agent", "kind": "agent", "version": "1.4.0", "origin": "locked", "enabled": !off["@example/other-cli"], "instructions": "AGENTS.md",
 			"bins": []string{"other"}, "keys": []map[string]any{},
 			"skills_dir": "~/.other/skills", "skills_via": []string{"@example/agent-cli"},
-			"skills_project": ".agents/skills", "mcp_project": ".other/config.toml", "mcp_trust": true},
+			"skills_project": ".agents/skills", "mcp_project": ".other/config.toml", "mcp_trust": true,
+			"subagents_format": "codex-toml", "subagents_dir": "~/.other/agents", "subagents_project": ".other/agents"},
 		{"package": "@example/mcp-files", "name": "Files MCP", "kind": "mcp", "version": "0.6.2", "origin": "locked", "enabled": !off["@example/mcp-files"],
 			"bins": []string{}, "keys": []map[string]any{}, "mcp_id": "files"},
 	}
@@ -699,7 +714,8 @@ func (f *fake) packages() []map[string]any {
 		pkgs = slices.Insert(pkgs, 2, map[string]any{"package": copilotPkg, "name": "GitHub Copilot CLI", "kind": "agent",
 			"version": "1.0.91", "origin": "added", "enabled": !off[copilotPkg], "icon": "githubcopilot",
 			"bins": []string{"copilot"}, "keys": []map[string]any{{"name": "COPILOT_GITHUB_TOKEN", "set": f.keys["COPILOT_GITHUB_TOKEN"]}},
-			"skills_dir": "~/.copilot/skills"})
+			"skills_dir": "~/.copilot/skills", "subagents_format": "copilot-agent-md", "subagents_dir": "~/.copilot/agents",
+			"subagents_project": ".github/agents", "subagents_copy": true})
 	}
 	return pkgs
 }
@@ -738,6 +754,8 @@ func (f *fake) toolSet() any {
 var groups = map[string]string{"update": "agents", "rollback": "agents", "gc": "agents",
 	"tools.add": "tools", "tools.remove": "tools", "preset.install": "tools", "forge.login": "forge",
 	"skills.sources.preview": "skills", "skills.sources.add": "skills", "skills.sources.update": "skills", "skills.sources.check": "skills", "skills.sources.update_all": "skills", "skills.sync": "skills-sync", "skills.vendor.resolve": "skills", "agent.login": "agent-login",
+	"subagents.sources.preview": "subagents", "subagents.sources.add": "subagents", "subagents.sources.update": "subagents", "subagents.sources.check": "subagents",
+	"subagents.sources.update_all": "subagents", "subagents.sync": "subagents-sync", "subagents.vendor.resolve": "subagents",
 	"agents.add": "agents", "agents.rollback": "agents", "workspaces.add": "workspaces", "workspaces.forget": "workspaces"}
 
 func (f *fake) start(verb string, in map[string]any) (int, any) {
@@ -771,17 +789,22 @@ func (f *fake) start(verb string, in map[string]any) (int, any) {
 		args = []string{"/usr/bin/" + str(in["forge"]), "auth", "login"}
 	case "agent.login":
 		args = []string{"/usr/local/bin/berth", "login", "run", str(in["agent"]), str(in["method"])}
-	case "skills.sources.preview", "skills.sources.add", "skills.sources.update":
-		repo, ref, p := str(in["repo"]), cmp.Or(str(in["commit"]), str(in["ref"])), str(in["path"])
-		if s := f.source(str(in["id"])); s != nil {
-			repo, p, ref = str(s["repo"]), str(s["path"]), cmp.Or(str(in["commit"]), str(in["ref"]), str(s["ref"]))
+	case "skills.sources.preview", "skills.sources.add", "skills.sources.update",
+		"subagents.sources.preview", "subagents.sources.add", "subagents.sources.update":
+		sec := sectionOf(verb)
+		repo, ref, p, format := str(in["repo"]), cmp.Or(str(in["commit"]), str(in["ref"])), str(in["path"]), str(in["format"])
+		if s := f.source(sec, str(in["id"])); s != nil {
+			repo, p, ref, format = str(s["repo"]), str(s["path"]), cmp.Or(str(in["commit"]), str(in["ref"]), str(s["ref"])), str(s["format"])
 		}
-		args = []string{"/usr/local/bin/berth", "skills", "scan", "--json", "--repo", repo, "--ref", ref}
+		args = []string{"/usr/local/bin/berth", sec, "scan", "--json", "--repo", repo, "--ref", ref}
 		if p != "" {
 			args = append(args, "--path", p)
 		}
-	case "skills.sources.check", "skills.sources.update_all":
-		args = []string{"/usr/local/bin/berth", "skills", "scan", "--json"}
+		if format != "" {
+			args = append(args, "--format", format)
+		}
+	case "skills.sources.check", "skills.sources.update_all", "subagents.sources.check", "subagents.sources.update_all":
+		args = []string{"/usr/local/bin/berth", sectionOf(verb), "scan", "--json"}
 	case "agents.add":
 		args = []string{"/usr/local/bin/berth", "agents", "install", "--json", str(in["id"])}
 	case "agents.rollback":
@@ -793,8 +816,8 @@ func (f *fake) start(verb string, in map[string]any) (int, any) {
 		}
 	case "workspaces.forget":
 		args = []string{"/usr/local/bin/berth", "workspaces", "kill", "--json", "--id", str(in["id"])}
-	case "skills.vendor.resolve":
-		args = []string{"/usr/local/bin/berth", "skills", "vendor", "--json", "--workspace", str(in["workspace"]),
+	case "skills.vendor.resolve", "subagents.vendor.resolve":
+		args = []string{"/usr/local/bin/berth", sectionOf(verb), "vendor", "--json", "--workspace", str(in["workspace"]),
 			"--key", str(in["source"]) + "/" + str(in["name"]), "--action", str(in["action"])}
 	}
 	j := &job{ID: len(f.jobs) + 1, Verb: verb, Group: group, Args: args, State: "running", StartedAt: time.Now().UTC(),
@@ -831,12 +854,16 @@ func (f *fake) run(j *job, in map[string]any) {
 		if in["delete"] == true {
 			lines = append(lines, "remove    the folder of "+str(in["id"])) // run reads f.cfg only under f.mu
 		}
-	case "skills.vendor.resolve":
+	case "skills.vendor.resolve", "subagents.vendor.resolve":
 		lines = []string{str(in["action"]) + "   " + str(in["name"]) + " in " + str(in["workspace"])}
 	case "skills.sources.preview", "skills.sources.add", "skills.sources.update":
 		lines = []string{"fetch     " + j.Args[5] + "@" + j.Args[7], "list      SKILL.md files", "read      frontmatter"}
+	case "subagents.sources.preview", "subagents.sources.add", "subagents.sources.update":
+		lines = []string{"fetch     " + j.Args[5] + "@" + j.Args[7], "list      definition files", "read      definitions"}
 	case "skills.sources.check", "skills.sources.update_all":
 		lines = []string{"fetch     every source", "list      SKILL.md files", "read      frontmatter"}
+	case "subagents.sources.check", "subagents.sources.update_all":
+		lines = []string{"fetch     every source", "list      definition files", "read      definitions"}
 	}
 	for i, line := range lines {
 		select {
@@ -885,14 +912,15 @@ func (f *fake) run(j *job, in map[string]any) {
 			}
 		}
 		j.Result, _ = json.Marshal(map[string]any{"id": id, "path": path, "deleted": in["delete"] == true, "left": []string{}, "kept": []string{}})
-	case "skills.vendor.resolve":
+	case "skills.vendor.resolve", "subagents.vendor.resolve":
+		sec := sectionOf(j.Verb)
 		ws, src, name := str(in["workspace"]), str(in["source"]), str(in["name"])
 		if in["action"] == "overwrite" {
-			f.overwritten[ws+"/"+src+"/"+name] = true
-			f.start("skills.sync", nil)
+			f.overwritten[sec+"/"+ws+"/"+src+"/"+name] = true
+			f.start(sec+".sync", nil)
 		} else {
 			next := clone(f.cfg)
-			attached, _ := sourcesOf(next)[src].(map[string]any)["attached"].(map[string]any)
+			attached, _ := sourcesOf(next, sec)[src].(map[string]any)["attached"].(map[string]any)
 			if a, ok := attached[name].(map[string]any); ok {
 				wss, _ := a["workspaces"].(map[string]any)
 				delete(wss, ws)
@@ -900,7 +928,7 @@ func (f *fake) run(j *job, in map[string]any) {
 					delete(attached, name)
 				}
 				f.replace(next)
-				f.start("skills.sync", nil)
+				f.start(sec+".sync", nil)
 			}
 		}
 		j.Result, _ = json.Marshal(map[string]any{"action": in["action"], "workspace": ws, "name": name, "changed": in["action"] == "release"})
@@ -919,17 +947,18 @@ func (f *fake) run(j *job, in map[string]any) {
 		if j.Verb == "tools.add" {
 			f.tools = append(f.tools, map[string]string{"name": name, "version": str(in["version"])})
 		}
-	case "skills.sources.preview", "skills.sources.add", "skills.sources.update":
+	case "skills.sources.preview", "skills.sources.add", "skills.sources.update",
+		"subagents.sources.preview", "subagents.sources.add", "subagents.sources.update":
 		res, failure := f.fakeSource(j.Verb, in)
 		if failure != "" {
 			code, j.State, j.Result = 1, "failed", json.RawMessage(failure)
 			break
 		}
 		j.Result, _ = json.Marshal(res)
-	case "skills.sources.check":
-		j.Result, _ = json.Marshal(map[string]any{"sources": f.checkSources()})
-	case "skills.sources.update_all":
-		code, j.State, j.Result = f.updateAll(in)
+	case "skills.sources.check", "subagents.sources.check":
+		j.Result, _ = json.Marshal(map[string]any{"sources": f.checkSources(sectionOf(j.Verb))})
+	case "skills.sources.update_all", "subagents.sources.update_all":
+		code, j.State, j.Result = f.updateAll(sectionOf(j.Verb), in)
 	}
 	j.FinishedAt, j.ExitCode = &now, &code
 }
@@ -942,21 +971,47 @@ const (
 var fakeCatalog = []string{"brand-guidelines", "canvas-design", "docx", "frontend-design", "mcp-builder",
 	"pdf", "pptx", "skill-creator", "webapp-testing", "xlsx"}
 
-// sourcesOf is cfg's skill sources.
-func sourcesOf(cfg map[string]any) map[string]any {
-	return cfg["skills"].(map[string]any)["sources"].(map[string]any)
+// sections are the config sections that hold sources.
+var sections = []string{"skills", "subagents"}
+
+// subagentFormats are config.SubagentFormats.
+var subagentFormats = []string{"claude-md", "codex-toml", "copilot-agent-md", "gemini-md", "opencode-md"}
+
+// sectionOf is the section a verb such as subagents.sources.add works on.
+func sectionOf(verb string) string {
+	sec, _, _ := strings.Cut(verb, ".")
+	return sec
 }
 
-// source is the current source id, or nil.
-func (f *fake) source(id string) map[string]any {
-	s, _ := sourcesOf(f.cfg)[id].(map[string]any)
+// checkFormat says, like the broker, why a new source's format is wrong for sec.
+func checkFormat(sec string, in map[string]any) map[string]any {
+	switch format := str(in["format"]); {
+	case sec == "subagents" && str(in["kind"]) != "":
+		return fieldError("invalid_request", "kind", "Subagents come only from git repositories")
+	case sec == "subagents" && !slices.Contains(subagentFormats, format):
+		return fieldError("invalid_request", "format", "The format must be one of "+strings.Join(subagentFormats, ", "))
+	case sec == "skills" && format != "":
+		return fieldError("invalid_request", "format", "A skills source has no format")
+	}
+	return nil
+}
+
+// sourcesOf is cfg's sources of section sec.
+func sourcesOf(cfg map[string]any, sec string) map[string]any {
+	return cfg[sec].(map[string]any)["sources"].(map[string]any)
+}
+
+// source is the current source id of sec, or nil.
+func (f *fake) source(sec, id string) map[string]any {
+	s, _ := sourcesOf(f.cfg, sec)[id].(map[string]any)
 	return s
 }
 
-// tracking names the source that tracks repo at ref and path, or "".
-func (f *fake) tracking(repo, ref, path string) string {
-	for _, id := range slices.Sorted(maps.Keys(sourcesOf(f.cfg))) {
-		if s := f.source(id); str(s["repo"]) == repo && str(s["ref"]) == ref && str(s["path"]) == path {
+// tracking names the source of sec that tracks repo at ref and path in
+// format, or "".
+func (f *fake) tracking(sec, repo, ref, path, format string) string {
+	for _, id := range slices.Sorted(maps.Keys(sourcesOf(f.cfg, sec))) {
+		if s := f.source(sec, id); str(s["repo"]) == repo && str(s["ref"]) == ref && str(s["path"]) == path && str(s["format"]) == format {
 			return id
 		}
 	}
@@ -965,22 +1020,22 @@ func (f *fake) tracking(repo, ref, path string) string {
 
 // sourceID derives an id the way the broker does, close enough for the
 // fake: owner-repo, then -<ref>, then -2.
-func (f *fake) sourceID(repo, ref string) string {
+func (f *fake) sourceID(sec, repo, ref string) string {
 	segs := strings.Split(strings.TrimSuffix(repo, ".git"), "/")
 	base := strings.ToLower(strings.Join(segs[max(0, len(segs)-2):], "-"))
 	id := base
-	if f.source(id) != nil {
+	if f.source(sec, id) != nil {
 		id = base + "-" + strings.ToLower(strings.ReplaceAll(ref, "/", "-"))
 	}
-	for n := 2; f.source(id) != nil; n++ {
+	for n := 2; f.source(sec, id) != nil; n++ {
 		id = fmt.Sprintf("%s-%s-%d", base, ref, n)
 	}
 	return id
 }
 
-// provided says whether any source attaches name.
-func (f *fake) provided(name string) bool {
-	for _, s := range sourcesOf(f.cfg) {
+// provided says whether any source of sec attaches name.
+func (f *fake) provided(sec, name string) bool {
+	for _, s := range sourcesOf(f.cfg, sec) {
 		if s.(map[string]any)["attached"].(map[string]any)[name] != nil {
 			return true
 		}
@@ -988,14 +1043,27 @@ func (f *fake) provided(name string) bool {
 	return false
 }
 
-// fakeScan is the devserver's stand-in for berth skills scan: the commit
-// ref resolves to and the found rows there (new maps on every call), or
-// the job's failure JSON.
-func fakeScan(repo, ref string) (string, map[string]any, string) {
+// fakeScan is the devserver's stand-in for berth skills scan, or berth
+// subagents scan with format: the commit ref resolves to and the found
+// rows there (new maps on every call), or the job's failure JSON.
+func fakeScan(format, repo, ref string) (string, map[string]any, string) {
 	if strings.Contains(repo+ref, "missing") {
 		return "", nil, `{"error":{"code":"ref_not_found","field":"ref","message":"Ref ` + ref + ` not found in that repository"}}`
 	}
 	found := map[string]any{}
+	if format != "" {
+		ext := map[string]string{"codex-toml": ".toml", "copilot-agent-md": ".agent.md"}[format]
+		ext = cmp.Or(ext, ".md")
+		found["broken"] = map[string]any{"path": "broken" + ext, "error": "the definition has no description"}
+		found["reviewer"] = map[string]any{"path": "reviewer" + ext, "description": "Reviews a diff for bugs before you push"}
+		found["planner"] = map[string]any{"path": "planner" + ext, "description": "Breaks a task into steps", "risky": []any{"hooks", "permissionMode"}}
+		if strings.Contains(ref, "v2") || ref == fakeCommit2 {
+			found["reviewer"].(map[string]any)["description"] = "Reviews a diff for bugs and style"
+			found["tester"] = map[string]any{"path": "tester" + ext, "description": "Writes tests for a change"}
+			return fakeCommit2, found, ""
+		}
+		return fakeCommit, found, ""
+	}
 	if strings.HasSuffix(repo, "/anthropics/skills") {
 		for _, id := range fakeCatalog {
 			found[id] = map[string]any{"path": "skills/" + id, "description": "A skill from anthropics/skills"}
@@ -1015,25 +1083,25 @@ func fakeScan(repo, ref string) (string, map[string]any, string) {
 
 // scan is fakeScan, except that ref nightly is main until it was scanned
 // once and v2 after: a branch that moved upstream.
-func (f *fake) scan(repo, ref string) (string, map[string]any, string) {
+func (f *fake) scan(format, repo, ref string) (string, map[string]any, string) {
 	if ref != "nightly" {
-		return fakeScan(repo, ref)
+		return fakeScan(format, repo, ref)
 	}
 	if f.nightly[repo] {
-		return fakeScan(repo, "v2")
+		return fakeScan(format, repo, "v2")
 	}
 	f.nightly[repo] = true
-	return fakeScan(repo, "main")
+	return fakeScan(format, repo, "main")
 }
 
-// checkSources is skills.sources.check's answer: every source previewed
+// checkSources is <sec>.sources.check's answer: every source previewed
 // at its ref, or the scan's failure.
-func (f *fake) checkSources() []map[string]any {
+func (f *fake) checkSources(sec string) []map[string]any {
 	out := []map[string]any{}
-	for _, id := range slices.Sorted(maps.Keys(sourcesOf(f.cfg))) {
-		src := f.source(id)
+	for _, id := range slices.Sorted(maps.Keys(sourcesOf(f.cfg, sec))) {
+		src := f.source(sec, id)
 		ref := str(src["ref"])
-		commit, found, failure := f.scan(str(src["repo"]), ref)
+		commit, found, failure := f.scan(str(src["format"]), str(src["repo"]), ref)
 		if failure != "" {
 			var doc map[string]any
 			_ = json.Unmarshal([]byte(failure), &doc)
@@ -1048,13 +1116,13 @@ func (f *fake) checkSources() []map[string]any {
 }
 
 // updateAll moves each listed source to its commit, like the broker.
-func (f *fake) updateAll(in map[string]any) (int, string, json.RawMessage) {
+func (f *fake) updateAll(sec string, in map[string]any) (int, string, json.RawMessage) {
 	updated, unchanged, failed := []any{}, []string{}, []any{}
 	for _, u := range in["updates"].([]any) {
 		up := u.(map[string]any)
 		id := str(up["id"])
-		from := str(f.source(id)["commit"])
-		res, failure := f.fakeSource("skills.sources.update", map[string]any{"id": id, "commit": up["commit"]})
+		from := str(f.source(sec, id)["commit"])
+		res, failure := f.fakeSource(sec+".sources.update", map[string]any{"id": id, "commit": up["commit"]})
 		switch {
 		case failure != "":
 			failed = append(failed, map[string]any{"id": id, "code": "scan_failed", "message": failure})
@@ -1075,45 +1143,56 @@ func (f *fake) updateAll(in map[string]any) (int, string, json.RawMessage) {
 	return 0, "succeeded", raw
 }
 
-// fakeSource finishes a skills.sources job like the broker: a preview of a
-// new or an existing source, an add or an update.
+// fakeSource finishes a skills.sources or subagents.sources job like the
+// broker: a preview of a new or an existing source, an add or an update.
 func (f *fake) fakeSource(verb string, in map[string]any) (map[string]any, string) {
-	id := str(in["id"])
-	src := f.source(id)
-	repo, ref, p := str(in["repo"]), str(in["ref"]), str(in["path"])
+	sec, id := sectionOf(verb), str(in["id"])
+	src := f.source(sec, id)
+	repo, ref, p, format := str(in["repo"]), str(in["ref"]), str(in["path"]), str(in["format"])
 	if src != nil {
-		repo, p, ref = str(src["repo"]), str(src["path"]), cmp.Or(ref, str(src["ref"]))
+		repo, p, ref, format = str(src["repo"]), str(src["path"]), cmp.Or(ref, str(src["ref"])), str(src["format"])
 	}
-	commit, found, failure := f.scan(repo, cmp.Or(str(in["commit"]), ref))
+	commit, found, failure := f.scan(format, repo, cmp.Or(str(in["commit"]), ref))
 	if failure != "" {
 		return nil, failure
 	}
 	switch {
-	case verb == "skills.sources.preview" && src == nil:
-		return map[string]any{"commit": commit, "found": found, "id": f.sourceID(repo, ref), "exists": f.tracking(repo, ref, p)}, ""
-	case verb == "skills.sources.preview":
+	case strings.HasSuffix(verb, ".preview") && src == nil:
+		return map[string]any{"commit": commit, "found": found, "id": f.sourceID(sec, repo, ref), "exists": f.tracking(sec, repo, ref, p, format)}, ""
+	case strings.HasSuffix(verb, ".preview"):
 		return fakeDiff(id, ref, src, commit, found), ""
-	case verb == "skills.sources.add":
-		id = cmp.Or(id, f.sourceID(repo, ref))
-		attached, names, skipped := map[string]any{}, []string{}, []string{}
+	case strings.HasSuffix(verb, ".add"):
+		id = cmp.Or(id, f.sourceID(sec, repo, ref))
+		attached, names, skipped, held := map[string]any{}, []string{}, []string{}, []string{}
 		for _, name := range slices.Sorted(maps.Keys(found)) {
+			row := found[name].(map[string]any)
 			switch {
-			case in["attach_all"] != true || found[name].(map[string]any)["error"] != nil:
-			case f.provided(name):
+			case in["attach_all"] != true || row["error"] != nil:
+			case f.provided(sec, name):
 				skipped = append(skipped, name)
+			case row["risky"] != nil && in["accept_risky"] != true:
+				held = append(held, name)
 			default:
 				attached[name] = map[string]any{"enabled": true, "agents": nil, "workspaces": map[string]any{}}
 				names = append(names, name)
 			}
 		}
 		next := clone(f.cfg)
-		sourcesOf(next)[id] = map[string]any{"repo": repo, "ref": ref, "path": p, "commit": commit, "found": found, "attached": attached}
+		s := map[string]any{"repo": repo, "ref": ref, "path": p, "commit": commit, "found": found, "attached": attached}
+		if format != "" {
+			s["format"] = format
+		}
+		sourcesOf(next, sec)[id] = s
 		f.replace(next)
-		f.start("skills.sync", nil) // start takes no lock; the broker syncs after every skills change
-		return map[string]any{"id": id, "commit": commit, "attached": names, "skipped": skipped, "changed": true, "revision": f.cfg["revision"]}, ""
+		f.start(sec+".sync", nil) // start takes no lock; the broker syncs after every change
+		res := map[string]any{"id": id, "commit": commit, "attached": names, "skipped": skipped, "changed": true, "revision": f.cfg["revision"]}
+		if sec == "subagents" {
+			res["held"] = held
+		}
+		return res, ""
 	}
 	next := clone(f.cfg)
-	s := sourcesOf(next)[id].(map[string]any)
+	s := sourcesOf(next, sec)[id].(map[string]any)
 	changed := s["commit"] != commit || s["ref"] != ref
 	missing := []string{}
 	for _, name := range slices.Sorted(maps.Keys(s["attached"].(map[string]any))) {
@@ -1124,7 +1203,7 @@ func (f *fake) fakeSource(verb string, in map[string]any) (map[string]any, strin
 	if changed {
 		s["ref"], s["commit"], s["found"] = ref, commit, found
 		f.replace(next)
-		f.start("skills.sync", nil) // start takes no lock; the broker syncs after every skills change
+		f.start(sec+".sync", nil) // start takes no lock; the broker syncs after every change
 	}
 	return map[string]any{"id": id, "commit": commit, "changed": changed, "revision": f.cfg["revision"], "missing": missing}, ""
 }
@@ -1140,7 +1219,7 @@ func fakeDiff(id, ref string, src map[string]any, commit string, found map[strin
 	attached, _ := src["attached"].(map[string]any)
 	row := func(name string, fr map[string]any) map[string]any {
 		r := map[string]any{"name": name, "path": fr["path"], "attached": attached[name] != nil}
-		for _, k := range []string{"description", "error"} {
+		for _, k := range []string{"description", "risky", "error"} {
 			if v, ok := fr[k]; ok {
 				r[k] = v
 			}
@@ -1156,7 +1235,7 @@ func fakeDiff(id, ref string, src map[string]any, commit string, found map[strin
 		case o["path"] != n["path"]:
 			r["from"] = o["path"]
 			add("moved", r)
-		case o["description"] != n["description"] || o["error"] != n["error"]:
+		case o["description"] != n["description"] || o["error"] != n["error"] || !reflect.DeepEqual(o["risky"], n["risky"]):
 			add("described", r)
 		}
 	}
@@ -1560,18 +1639,20 @@ func (f *fake) launch(in map[string]any) (int, any) {
 // forgetRefs removes workspace id and every reference to it from cfg.
 func forgetRefs(cfg map[string]any, id string) {
 	delete(cfg["workspaces"].(map[string]any), id)
-	for _, s := range sourcesOf(cfg) {
-		attached, _ := s.(map[string]any)["attached"].(map[string]any)
-		for name, a := range attached {
-			att := a.(map[string]any)
-			wss, ok := att["workspaces"].(map[string]any)
-			if _, has := wss[id]; !ok || !has {
-				continue
-			}
-			delete(wss, id)
-			// Like the broker, detach a skill that reached only this workspace.
-			if agents, isList := att["agents"].([]any); isList && len(agents) == 0 && len(wss) == 0 {
-				delete(attached, name)
+	for _, sec := range sections {
+		for _, s := range sourcesOf(cfg, sec) {
+			attached, _ := s.(map[string]any)["attached"].(map[string]any)
+			for name, a := range attached {
+				att := a.(map[string]any)
+				wss, ok := att["workspaces"].(map[string]any)
+				if _, has := wss[id]; !ok || !has {
+					continue
+				}
+				delete(wss, id)
+				// Like the broker, detach what reached only this workspace.
+				if agents, isList := att["agents"].([]any); isList && len(agents) == 0 && len(wss) == 0 {
+					delete(attached, name)
+				}
 			}
 		}
 	}
@@ -1590,25 +1671,32 @@ func forgetRefs(cfg map[string]any, id string) {
 // would have left the workspace.
 func (f *fake) report(id string) map[string]any {
 	folder := "/workspaces/" + f.workspacePath(id)
-	entries := map[string]any{}
-	for sid, s := range sourcesOf(f.cfg) {
-		src := s.(map[string]any)
-		attached, _ := src["attached"].(map[string]any)
-		for name, a := range attached {
-			att := a.(map[string]any)
-			wss, _ := att["workspaces"].(map[string]any)
-			mode := str(wss[id])
-			if mode == "" || att["enabled"] == false {
-				continue
+	entries, defs := map[string]any{}, map[string]any{}
+	for _, sec := range sections {
+		for sid, s := range sourcesOf(f.cfg, sec) {
+			src := s.(map[string]any)
+			attached, _ := src["attached"].(map[string]any)
+			for name, a := range attached {
+				att := a.(map[string]any)
+				wss, _ := att["workspaces"].(map[string]any)
+				mode := str(wss[id])
+				if mode == "" || att["enabled"] == false {
+					continue
+				}
+				key := sid + "/" + name
+				edited := name == "release-notes" && !f.overwritten[sec+"/"+id+"/"+key]
+				if sec == "subagents" {
+					defs[key] = f.placedDefinition(src, name, mode, edited)
+					continue
+				}
+				e := map[string]any{"name": name, "mode": mode, "commit": src["commit"], "from": name,
+					"links": []string{".agents/skills/" + name, ".example/skills/" + name}}
+				if mode == "vendor" {
+					e["dir"], e["links"] = ".agents/skills/"+name, []string{".example/skills/" + name}
+					e["edited"] = edited
+				}
+				entries[key] = e
 			}
-			key := sid + "/" + name
-			e := map[string]any{"name": name, "mode": mode, "commit": src["commit"], "from": name,
-				"links": []string{".agents/skills/" + name, ".example/skills/" + name}}
-			if mode == "vendor" {
-				e["dir"], e["links"] = ".agents/skills/"+name, []string{".example/skills/" + name}
-				e["edited"] = name == "release-notes" && !f.overwritten[id+"/"+key]
-			}
-			entries[key] = e
 		}
 	}
 	var ids []string
@@ -1627,9 +1715,34 @@ func (f *fake) report(id string) map[string]any {
 	}
 	return map[string]any{
 		"skills":       map[string]any{"path": folder, "entries": entries, "dirs": []string{}},
+		"subagents":    map[string]any{"path": folder, "entries": defs, "dirs": []string{}},
 		"mcp":          map[string]any{"path": folder, "files": files, "dirs": []string{}, "trust": len(ids) > 0},
 		"instructions": f.instructionsReport(id),
 	}
+}
+
+// placedDefinition is a wsstate.Subagent for definition name of src in
+// mode: one file in the project folder of each enabled agent of its
+// format, a copy for an agent that skips links or in vendor mode.
+func (f *fake) placedDefinition(src map[string]any, name, mode string, edited bool) map[string]any {
+	files := map[string]any{}
+	row, _ := src["found"].(map[string]any)[name].(map[string]any)
+	for _, p := range f.packages() {
+		if p["kind"] != "agent" || p["enabled"] == false || p["subagents_format"] != src["format"] {
+			continue
+		}
+		file := str(p["subagents_project"]) + "/" + path.Base(str(row["path"]))
+		if mode == "link" && p["subagents_copy"] != true {
+			files[file] = "link:~/.local/share/berth/subagents/" + name
+		} else {
+			files[file] = "sha256:" + fakeSum(name)
+		}
+	}
+	e := map[string]any{"name": name, "mode": mode, "commit": src["commit"], "from": row["path"], "files": files}
+	if mode == "vendor" && edited {
+		e["edited"] = true
+	}
+	return e
 }
 
 func fakeSum(s string) string { h := sha256.Sum256([]byte(s)); return hex.EncodeToString(h[:]) }

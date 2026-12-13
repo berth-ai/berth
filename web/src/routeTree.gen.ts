@@ -24,6 +24,8 @@ import { Route as AgentsIndexRouteImport } from './routes/agents.index'
 import { Route as AgentsIdRouteImport } from './routes/agents.$id'
 import { Route as SkillsIndexRouteImport } from './routes/skills.index'
 import { Route as SkillsIdRouteImport } from './routes/skills.$id'
+import { Route as SubagentsIndexRouteImport } from './routes/subagents.index'
+import { Route as SubagentsIdRouteImport } from './routes/subagents.$id'
 import { Route as WorkspacesIndexRouteImport } from './routes/workspaces.index'
 import { Route as WorkspacesIdRouteImport } from './routes/workspaces.$id'
 
@@ -102,6 +104,16 @@ const SkillsIdRoute = SkillsIdRouteImport.update({
   path: '/skills/$id',
   getParentRoute: () => rootRouteImport,
 } as any)
+const SubagentsIndexRoute = SubagentsIndexRouteImport.update({
+  id: '/subagents/',
+  path: '/subagents/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SubagentsIdRoute = SubagentsIdRouteImport.update({
+  id: '/subagents/$id',
+  path: '/subagents/$id',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const WorkspacesIndexRoute = WorkspacesIndexRouteImport.update({
   id: '/workspaces/',
   path: '/workspaces/',
@@ -126,10 +138,12 @@ export interface FileRoutesByFullPath {
   '/activity/$id': typeof ActivityIdRoute
   '/agents/$id': typeof AgentsIdRoute
   '/skills/$id': typeof SkillsIdRoute
+  '/subagents/$id': typeof SubagentsIdRoute
   '/workspaces/$id': typeof WorkspacesIdRoute
   '/activity/': typeof ActivityIndexRoute
   '/agents/': typeof AgentsIndexRoute
   '/skills/': typeof SkillsIndexRoute
+  '/subagents/': typeof SubagentsIndexRoute
   '/workspaces/': typeof WorkspacesIndexRoute
 }
 export interface FileRoutesByTo {
@@ -145,10 +159,12 @@ export interface FileRoutesByTo {
   '/activity/$id': typeof ActivityIdRoute
   '/agents/$id': typeof AgentsIdRoute
   '/skills/$id': typeof SkillsIdRoute
+  '/subagents/$id': typeof SubagentsIdRoute
   '/workspaces/$id': typeof WorkspacesIdRoute
   '/activity': typeof ActivityIndexRoute
   '/agents': typeof AgentsIndexRoute
   '/skills': typeof SkillsIndexRoute
+  '/subagents': typeof SubagentsIndexRoute
   '/workspaces': typeof WorkspacesIndexRoute
 }
 export interface FileRoutesById {
@@ -165,10 +181,12 @@ export interface FileRoutesById {
   '/activity/$id': typeof ActivityIdRoute
   '/agents/$id': typeof AgentsIdRoute
   '/skills/$id': typeof SkillsIdRoute
+  '/subagents/$id': typeof SubagentsIdRoute
   '/workspaces/$id': typeof WorkspacesIdRoute
   '/activity/': typeof ActivityIndexRoute
   '/agents/': typeof AgentsIndexRoute
   '/skills/': typeof SkillsIndexRoute
+  '/subagents/': typeof SubagentsIndexRoute
   '/workspaces/': typeof WorkspacesIndexRoute
 }
 export interface FileRouteTypes {
@@ -186,10 +204,12 @@ export interface FileRouteTypes {
     | '/activity/$id'
     | '/agents/$id'
     | '/skills/$id'
+    | '/subagents/$id'
     | '/workspaces/$id'
     | '/activity/'
     | '/agents/'
     | '/skills/'
+    | '/subagents/'
     | '/workspaces/'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -205,10 +225,12 @@ export interface FileRouteTypes {
     | '/activity/$id'
     | '/agents/$id'
     | '/skills/$id'
+    | '/subagents/$id'
     | '/workspaces/$id'
     | '/activity'
     | '/agents'
     | '/skills'
+    | '/subagents'
     | '/workspaces'
   id:
     | '__root__'
@@ -224,10 +246,12 @@ export interface FileRouteTypes {
     | '/activity/$id'
     | '/agents/$id'
     | '/skills/$id'
+    | '/subagents/$id'
     | '/workspaces/$id'
     | '/activity/'
     | '/agents/'
     | '/skills/'
+    | '/subagents/'
     | '/workspaces/'
   fileRoutesById: FileRoutesById
 }
@@ -244,10 +268,12 @@ export interface RootRouteChildren {
   ActivityIdRoute: typeof ActivityIdRoute
   AgentsIdRoute: typeof AgentsIdRoute
   SkillsIdRoute: typeof SkillsIdRoute
+  SubagentsIdRoute: typeof SubagentsIdRoute
   WorkspacesIdRoute: typeof WorkspacesIdRoute
   ActivityIndexRoute: typeof ActivityIndexRoute
   AgentsIndexRoute: typeof AgentsIndexRoute
   SkillsIndexRoute: typeof SkillsIndexRoute
+  SubagentsIndexRoute: typeof SubagentsIndexRoute
   WorkspacesIndexRoute: typeof WorkspacesIndexRoute
 }
 
@@ -358,6 +384,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SkillsIdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/subagents/': {
+      id: '/subagents/'
+      path: '/subagents'
+      fullPath: '/subagents/'
+      preLoaderRoute: typeof SubagentsIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/subagents/$id': {
+      id: '/subagents/$id'
+      path: '/subagents/$id'
+      fullPath: '/subagents/$id'
+      preLoaderRoute: typeof SubagentsIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/workspaces/': {
       id: '/workspaces/'
       path: '/workspaces'
@@ -388,10 +428,12 @@ const rootRouteChildren: RootRouteChildren = {
   ActivityIdRoute: ActivityIdRoute,
   AgentsIdRoute: AgentsIdRoute,
   SkillsIdRoute: SkillsIdRoute,
+  SubagentsIdRoute: SubagentsIdRoute,
   WorkspacesIdRoute: WorkspacesIdRoute,
   ActivityIndexRoute: ActivityIndexRoute,
   AgentsIndexRoute: AgentsIndexRoute,
   SkillsIndexRoute: SkillsIndexRoute,
+  SubagentsIndexRoute: SubagentsIndexRoute,
   WorkspacesIndexRoute: WorkspacesIndexRoute,
 }
 export const routeTree = rootRouteImport

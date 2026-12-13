@@ -61,11 +61,19 @@ type Package struct {
 	SkillsVia     []string `json:"skills_via,omitempty"`     // agents whose skills directory it also reads
 	SkillsProject string   `json:"skills_project,omitempty"` // an agent's skills folder in a workspace
 	MCPProject    string   `json:"mcp_project,omitempty"`    // an agent's MCP file in a workspace
-	MCPTrust      bool     `json:"mcp_trust,omitempty"`      // the agent reads MCPProject only in folders it trusts
-	Instructions  string   `json:"instructions,omitempty"`   // an agent's instruction file in a workspace
-	Icon          string   `json:"icon,omitempty"`           // a panel icon slug from the lock
-	Previous      string   `json:"previous,omitempty"`       // an added agent's rollback version
-	Error         string   `json:"error,omitempty"`          // why an added agent is missing or out of date
+	// The agent's subagent definitions: their format, its folder for them,
+	// the agents whose folder it reads too, its folder in a workspace, and
+	// whether it gets copies instead of links.
+	SubagentsFormat  string   `json:"subagents_format,omitempty"`
+	SubagentsDir     string   `json:"subagents_dir,omitempty"`
+	SubagentsVia     []string `json:"subagents_via,omitempty"`
+	SubagentsProject string   `json:"subagents_project,omitempty"`
+	SubagentsCopy    bool     `json:"subagents_copy,omitempty"`
+	MCPTrust         bool     `json:"mcp_trust,omitempty"`    // the agent reads MCPProject only in folders it trusts
+	Instructions     string   `json:"instructions,omitempty"` // an agent's instruction file in a workspace
+	Icon             string   `json:"icon,omitempty"`         // a panel icon slug from the lock
+	Previous         string   `json:"previous,omitempty"`     // an added agent's rollback version
+	Error            string   `json:"error,omitempty"`        // why an added agent is missing or out of date
 }
 
 // systemDirs are the image's PATH after the layer (Dockerfile ENV PATH).
@@ -124,6 +132,10 @@ func (b Builder) rows(disabled, added []string) ([]Package, agentset.Set, error)
 		}
 		if t := set.Descriptors.Agents[name].Skills; t != nil {
 			pkg.SkillsDir, pkg.SkillsVia, pkg.SkillsProject = t.Dir, set.Descriptors.SkillsVia(name), t.Project
+		}
+		if t := set.Descriptors.Agents[name].Subagents; t != nil {
+			pkg.SubagentsFormat, pkg.SubagentsDir, pkg.SubagentsVia = t.Format, t.Dir, set.Descriptors.SubagentsVia(name)
+			pkg.SubagentsProject, pkg.SubagentsCopy = t.Project, t.Copy
 		}
 		if t := set.Descriptors.Agents[name].MCP; t != nil && t.Project != nil {
 			pkg.MCPProject, pkg.MCPTrust = t.Project.File, t.Project.Trust

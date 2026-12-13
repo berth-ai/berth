@@ -6,9 +6,9 @@ import type {
   Source,
   WorkspaceMcpFile,
   WorkspaceReport,
-  WorkspaceSkill,
 } from "@/api/types";
 import { availableLabel } from "./mcp-logic";
+import { type Section, SKILLS } from "./section-logic";
 import { agentsOf, type Sources, sourceList, whoText } from "./sources-logic";
 
 export const MODE_LABELS: Record<SkillMode, string> = { link: "Link", vendor: "Vendor" };
@@ -107,10 +107,48 @@ export const workspaceSkills = (sources: Sources, ws: string): WsSkillRow[] =>
     )
     .sort((a, b) => a.name.localeCompare(b.name) || a.sourceId.localeCompare(b.sourceId));
 
+/** PlacedEntry is one item Berth placed in a workspace, skill or
+ * definition: where it put it, as paths relative to the workspace. */
+export interface PlacedEntry {
+  name: string;
+  mode: SkillMode;
+  edited: boolean;
+  where: string[];
+}
+
+/** placedEntries reads a report's section for sec, by "<source>/<name>". */
+export function placedEntries(
+  report: WorkspaceReport | undefined,
+  sec: Section = SKILLS,
+): Record<string, PlacedEntry> {
+  const out: Record<string, PlacedEntry> = {};
+  if (sec.key === "skills")
+    for (const [k, e] of Object.entries(report?.skills.entries ?? {}))
+      out[k] = {
+        name: e.name,
+        mode: e.mode,
+        edited: Boolean(e.edited),
+        where: [e.dir, ...(e.links ?? [])].filter((p): p is string => Boolean(p)),
+      };
+  else
+    for (const [k, e] of Object.entries(report?.subagents?.entries ?? {}))
+      out[k] = {
+        name: e.name,
+        mode: e.mode,
+        edited: Boolean(e.edited),
+        where: Object.keys(e.files ?? {}).sort(),
+      };
+  return out;
+}
+
+/** reportSection is the skipped paths and error of a report's section. */
+export const reportSection = (report: WorkspaceReport | undefined, sec: Section = SKILLS) =>
+  (sec.key === "skills" ? report?.skills : report?.subagents) ?? {};
+
 export interface StrandedRow {
   key: string;
   sourceId: string;
-  entry: WorkspaceSkill;
+  entry: PlacedEntry;
 }
 
 /** strandedSkills lists the report's entries no attachment explains any
@@ -118,9 +156,10 @@ export interface StrandedRow {
 export function strandedSkills(
   report: WorkspaceReport | undefined,
   rows: WsSkillRow[],
+  sec: Section = SKILLS,
 ): StrandedRow[] {
   const known = new Set(rows.map((r) => r.key));
-  return Object.entries(report?.skills.entries ?? {})
+  return Object.entries(placedEntries(report, sec))
     .filter(([key]) => !known.has(key))
     .map(([key, entry]) => ({ key, sourceId: key.split("/")[0] ?? "", entry }))
     .sort((a, b) => a.key.localeCompare(b.key));
@@ -133,31 +172,35 @@ export interface SkillState {
   detail?: string;
 }
 
-/** skillState says what Berth did with an attached skill in a workspace,
- * from its last report. */
-export function skillState(row: WsSkillRow, report: WorkspaceReport | undefined): SkillState {
+/** skillState says what Berth did with an attached skill or definition
+ * in a workspace, from its last report. */
+export function skillState(
+  row: WsSkillRow,
+  report: WorkspaceReport | undefined,
+  sec: Section = SKILLS,
+): SkillState {
   if (!row.attachment.enabled) return { label: "Off", tone: "idle", edited: false };
-  const entry = report?.skills.entries?.[row.key];
+  const entry = placedEntries(report, sec)[row.key];
   if (entry?.edited)
     return {
       label: "Local edits",
       tone: "warn",
       edited: true,
-      detail: `${entry.dir ?? row.name} differs from the copy Berth made; Berth leaves it as it is.`,
+      detail: `${entry.where.join(", ") || row.name} differs from the copy Berth made; Berth leaves it as it is.`,
     };
   if (row.missing) return { label: "Missing from source", tone: "warn", edited: false };
-  const skipped = Object.entries(report?.skills.skipped ?? {}).find(([p]) =>
-    p.endsWith(`/${row.name}`),
+  const skipped = Object.entries(reportSection(report, sec).skipped ?? {}).find(([p]) =>
+    sec.key === "skills"
+      ? p.endsWith(`/${row.name}`)
+      : (p.split("/").pop() ?? "").split(".")[0] === row.name,
   );
-  if (entry && entry.mode === row.mode) {
-    const where = [entry.dir, ...(entry.links ?? [])].filter(Boolean).join(", ");
+  if (entry && entry.mode === row.mode)
     return {
       label: row.mode === "vendor" ? "Vendored" : "Linked",
       tone: "ok",
       edited: false,
-      detail: where,
+      detail: entry.where.join(", "),
     };
-  }
   if (skipped)
     return {
       label: "Already in the folder",

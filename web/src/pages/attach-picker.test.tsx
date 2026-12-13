@@ -24,6 +24,7 @@ function picker(
     attachment?: Attachment | null;
     taken?: Record<string, string>;
     wsTaken?: Record<string, string>;
+    risky?: string[];
   } = {},
 ) {
   const onSave = vi.fn(async () => true);
@@ -34,10 +35,11 @@ function picker(
       source="acme-eng-skills"
       attachment={props.attachment ?? null}
       agents={AGENTS}
-      unsupported={[agent("x", "Xeno")]}
+      unsupported={[{ agent: agent("x", "Xeno"), note: "Doesn't support skills" }]}
       taken={props.taken ?? {}}
       workspaces={["api", "web"]}
       wsTaken={props.wsTaken ?? {}}
+      risky={props.risky}
       onSave={onSave}
       onClose={onClose}
     />,
@@ -46,6 +48,21 @@ function picker(
 }
 
 describe("AttachPicker", () => {
+  it("asks to trust risky keys before it attaches", async () => {
+    const { onSave } = picker({ risky: ["hooks", "permissionMode"] });
+    expect(screen.getByText("hooks, permissionMode")).toBeTruthy();
+    fireEvent.click(box(/^All agents/));
+    expect(button("Attach").disabled).toBe(true);
+    fireEvent.click(box(/^I trust these keys/));
+    fireEvent.click(button("Attach"));
+    await vi.waitFor(() => expect(onSave).toHaveBeenCalledWith(null, {}));
+  });
+
+  it("asks nothing when changing a risky attachment", () => {
+    picker({ risky: ["hooks"], attachment: { enabled: true, agents: null } });
+    expect(screen.queryByText(/I trust these keys/)).toBeNull();
+  });
+
   it("starts with nothing ticked, and Attach waits for a pick", () => {
     picker();
     expect(box(/^All agents, including ones added later/).getAttribute("aria-checked")).toBe(

@@ -50,8 +50,8 @@ export function WorkspaceMcp({ id }: { id: string }) {
     <>
       {readOnly ? (
         <InlineAlert tone="warn">
-          Berth can't write here: skills, MCP and instructions can't be attached until agent can
-          write this folder.
+          Berth can't write here: skills, subagents, MCP and instructions can't be attached until
+          agent can write this folder.
         </InlineAlert>
       ) : null}
       {mcp?.error ? <InlineAlert tone="bad">{mcp.error}</InlineAlert> : null}

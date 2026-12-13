@@ -6,6 +6,7 @@ import {
   refreshAgentRegistry,
   refreshLogins,
   refreshStatus,
+  useConfig,
   useLogins,
   useStatus,
   useUsage,
@@ -37,6 +38,7 @@ import { tokens } from "@/lib/format";
 import { notify } from "@/lib/notify";
 import { useTitle } from "@/lib/use-title";
 import { startJob } from "./agents";
+import { agentSubagents } from "./section-logic";
 import { agentHome, disabledAfter, findAgent, lastActive, removeBody } from "./agents-logic";
 import { SignInCell, useSignIn } from "./sign-in";
 
@@ -191,6 +193,7 @@ function AgentSections({ p, all }: { p: AgentPackage; all: AgentPackage[] }) {
 
       <KeysSection p={p} />
       <SettingsSection p={p} all={all} />
+      {p.subagents_format ? <SubagentsSection p={p} /> : null}
 
       {p.origin === "added" ? (
         <PanelCard title="Remove">
@@ -392,6 +395,9 @@ function SettingsSection({ p, all }: { p: AgentPackage; all: AgentPackage[] }) {
   if (p.skills_dir) rows.push(["Skills", <Mono key="skills">{p.skills_dir}</Mono>]);
   if (p.skills_project)
     rows.push(["Workspace skills", <Mono key="skills-project">{p.skills_project}</Mono>]);
+  if (p.subagents_dir) rows.push(["Subagents", <Mono key="subagents">{p.subagents_dir}</Mono>]);
+  if (p.subagents_project)
+    rows.push(["Workspace subagents", <Mono key="subagents-project">{p.subagents_project}</Mono>]);
   if (p.mcp_project) rows.push(["Workspace MCP", <Mono key="mcp">{p.mcp_project}</Mono>]);
   return (
     <PanelCard title="Settings">
@@ -410,6 +416,79 @@ function SettingsSection({ p, all }: { p: AgentPackage; all: AgentPackage[] }) {
         />
       </div>
       {rows.length ? <Facts rows={rows} /> : null}
+    </PanelCard>
+  );
+}
+
+/** SubagentsSection lists, read-only, the subagent definitions attached to
+ * agent p, each linking to its source's page. */
+function SubagentsSection({ p }: { p: AgentPackage }) {
+  const config = useConfig();
+  const rows = agentSubagents(config.data?.config.subagents?.sources, p);
+  return (
+    <PanelCard
+      title="Subagents"
+      badge={<span className="text-xs text-fg-muted">{p.subagents_format}</span>}
+    >
+      {!config.data ? (
+        <LoadingRows n={1} />
+      ) : rows.length ? (
+        <Table aria-label={`Subagents of ${p.name}`}>
+          <TableHeader>
+            <TableRow>
+              <TableHead>Subagent</TableHead>
+              <TableHead>Source</TableHead>
+              <TableHead>State</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {rows.map((r) => (
+              <TableRow key={`${r.sourceId}/${r.name}`}>
+                <TableCell data-label="">
+                  <div className="flex min-w-0 flex-col gap-0.5">
+                    <Link
+                      to="/subagents/$id"
+                      params={{ id: r.sourceId }}
+                      search={{ q: r.name }}
+                      className="w-fit font-mono text-xs font-semibold text-accent-text hover:text-accent-hover"
+                    >
+                      {r.name}
+                    </Link>
+                    <span className="text-xs text-fg-muted">{r.description}</span>
+                  </div>
+                </TableCell>
+                <TableCell data-label="Source">
+                  <Link
+                    to="/subagents/$id"
+                    params={{ id: r.sourceId }}
+                    className="font-mono text-xs font-medium text-fg-secondary hover:text-accent-text"
+                  >
+                    {r.sourceId}
+                  </Link>
+                </TableCell>
+                <TableCell data-label="State" className="text-xs">
+                  {r.missing ? (
+                    <span className="text-warn">No longer in its source</span>
+                  ) : r.enabled ? (
+                    <span className="text-fg-secondary">On</span>
+                  ) : (
+                    <span className="text-fg-muted">Off</span>
+                  )}
+                </TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      ) : (
+        <EmptyState
+          text={`No subagents attached to ${p.name}. Attach them from a source on the Subagents page.`}
+          action={
+            <Link to="/subagents" className="font-medium text-accent-text">
+              Open Subagents
+            </Link>
+          }
+        />
+      )}
     </PanelCard>
   );
 }
