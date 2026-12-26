@@ -67,7 +67,7 @@ func (a *app) toolStore() agentstore.Store {
 	if a.cfg.ToolsDir == "" || a.cfg.BaseTools == "" {
 		return agentstore.Store{}
 	}
-	return agentstore.Store{Root: a.cfg.ToolsDir}
+	return a.cfg.installStore(a.cfg.ToolsDir, "tools")
 }
 
 func (a *app) toolsOn() bool { return a.toolStore().Root != "" }
@@ -644,6 +644,11 @@ func runEnsure(ctx context.Context, a *app, args []string) error {
 		return usageErr(fmt.Errorf("ensure takes no arguments"))
 	}
 	return a.locked("ensure", func() error {
+		for _, store := range []agentstore.Store{a.store, a.toolStore(), a.orcaStore()} {
+			if err := store.MigrateState(); err != nil {
+				a.p.Logf("warning: could not migrate version preferences from %s: %v", store.Root, err)
+			}
+		}
 		seed, err := a.seed()
 		if err != nil {
 			return sourceErr(err)
@@ -755,10 +760,10 @@ func (a *app) ensureAgents(ctx context.Context, seed *locksource.Lock) (*ensureR
 			return res, nil
 		}
 		a.p.Logf("warning: agents: %v; installing the image's set", err)
-		if _, err := a.apply(ctx, seed, nil); err != nil {
+		if _, err := a.apply(ctx, seed, ov); err != nil {
 			return nil, err
 		}
-		res.Action, res.Reason, res.Dropped = "installed", "no-current", slices.Sorted(maps.Keys(ov))
+		res.Action, res.Reason = "installed", "no-current"
 		a.gcQuietly()
 		return res, nil
 	}

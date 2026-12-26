@@ -134,7 +134,7 @@ Agents can also use your Claude, ChatGPT, Google or GitHub Copilot
 subscription instead of an API key. Sign each one in from the Agents page:
 it shows a code to enter on the vendor's site, or a link whose page gives
 you a code to paste back. The credentials stay in the agent's own files in
-your home volume, and backups do not include them. From the command line:
+your home volume. A full volume backup includes them. From the command line:
 
 ```sh
 docker compose exec berth berth login status                  # who is signed in where
@@ -161,9 +161,25 @@ docker compose pull && docker compose up -d
 ```
 
 Your home (agent logins, `gh`/`glab`/`tea` auth, dotfiles, your own tools), the
-agent store with the versions you picked, and Berth's settings live in the `berth-home`, `berth-agents` and
+installed agent binaries, and Berth's settings live in the `berth-home`, `berth-agents` and
 `berth-config` volumes and survive recreation. Never run
 `docker compose down -v` to upgrade: it deletes all three volumes.
+
+## Backups
+
+Back up `berth-config`, `berth-home`, your workspaces, `compose.yaml` and any
+`.env` file. Encrypt backups because they include credentials and secrets.
+
+You can exclude the entire `berth-agents` volume (`/opt/agents`). On upgrade,
+start Berth once with the existing volume attached. Before excluding it,
+check the startup logs for migration warnings and verify that each existing
+`state.json` in the volume root, `tools/` or `orca/` has a corresponding
+`agents.json`, `tools.json` or `orca.json` in `/var/lib/berth/versions/`.
+
+On restore, start Berth with an empty `berth-agents` volume. Berth needs
+network access to reinstall the selected versions. Keep the volume if you
+need offline recovery, previous versions for rollback or packages that may
+no longer be downloadable.
 
 ## Tools and shell
 

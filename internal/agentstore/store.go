@@ -58,7 +58,10 @@ type State struct {
 }
 
 // Store is the agent store rooted at Root.
-type Store struct{ Root string }
+type Store struct {
+	Root      string
+	StatePath string // Optional durable location outside the replaceable install tree.
+}
 
 func (s Store) versionsDir() string { return filepath.Join(s.Root, "versions") }
 
@@ -207,6 +210,12 @@ func (s Store) Rollback(hash string) (*Version, error) {
 // the image unless current came from a ref or a directory.
 func (s Store) ReadState() (State, error) {
 	var st State
+	// Before the first ensure after an upgrade the only copy is in Root.
+	if s.StatePath != "" {
+		if err := readJSON(s.StatePath, &st); !errors.Is(err, fs.ErrNotExist) {
+			return st, err
+		}
+	}
 	err := readJSON(filepath.Join(s.Root, stateFile), &st)
 	if errors.Is(err, fs.ErrNotExist) {
 		cur, err := s.Current()
@@ -218,8 +227,33 @@ func (s Store) ReadState() (State, error) {
 	return st, err
 }
 
+// MigrateState copies legacy preferences before boot attempts any downloads.
+// Call with the store locked. An existing durable copy always wins.
+func (s Store) MigrateState() error {
+	if s.StatePath == "" {
+		return nil
+	}
+	if _, err := os.Stat(s.StatePath); !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	var st State
+	if err := readJSON(filepath.Join(s.Root, stateFile), &st); err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
+			return nil
+		}
+		return err
+	}
+	return s.WriteState(st)
+}
+
 // WriteState records the follow-image state.
 func (s Store) WriteState(st State) error {
+	if s.StatePath != "" {
+		if err := os.MkdirAll(filepath.Dir(s.StatePath), 0o755); err != nil {
+			return err
+		}
+		return writeJSON(s.StatePath, st)
+	}
 	return writeJSON(filepath.Join(s.Root, stateFile), st)
 }
 

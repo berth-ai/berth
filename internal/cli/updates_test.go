@@ -259,3 +259,33 @@ func TestToolInstallFailureKeepsTools(t *testing.T) {
 		t.Fatalf("a failed install recorded %v", st.Overrides)
 	}
 }
+
+func TestRestoreWithoutInstallVolume(t *testing.T) {
+	cfg := upstreamConfig(t)
+	check := func(args ...string) {
+		t.Helper()
+		if out, stderr, code := run(t, cfg, args...); code != 0 {
+			t.Fatalf("%v: %s %s", args, out, stderr)
+		}
+	}
+	check("ensure")
+	check("update")
+	// Upgrade from the old layout without changing installed versions.
+	cfg.ConfigDir = t.TempDir()
+	check("ensure")
+	cfg.AgentsDir = t.TempDir()
+	cfg.ToolsDir = filepath.Join(cfg.AgentsDir, "tools")
+	t.Setenv("BERTH_FAKE_NPM_RESOLVE_FAIL", "1")
+	check("ensure")
+	t.Setenv("BERTH_FAKE_NPM_RESOLVE_FAIL", "")
+	check("ensure")
+	for _, tc := range []struct{ root, name, version string }{
+		{cfg.AgentsDir, "fake-agent", "1.2.0"},
+		{cfg.ToolsDir, "gh", "2.1.0"},
+	} {
+		v, err := (agentstore.Store{Root: tc.root}).Current()
+		if err != nil || v == nil || v.Manifest.Packages[tc.name] != tc.version {
+			t.Fatalf("restore %s: %+v %v", tc.name, v, err)
+		}
+	}
+}

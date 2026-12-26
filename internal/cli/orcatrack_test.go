@@ -162,7 +162,7 @@ func TestOrcaFollowsTheImageAndOverrides(t *testing.T) {
 	if out, _, code := run(t, cfg, "rollback", "--orca", "--json"); code != 0 || orcaCurrent(t, cfg) != "1.0.0" {
 		t.Fatalf("rollback: %d %s", code, out)
 	}
-	st, _ := agentstore.Store{Root: cfg.OrcaDir}.ReadState()
+	st, _ := cfg.installStore(cfg.OrcaDir, "orca").ReadState()
 	if !st.FollowImage || len(st.Overrides) != 0 {
 		t.Errorf("rolled back to the image's release: %+v", st)
 	}
@@ -178,7 +178,7 @@ func TestOrcaFollowsTheImageAndOverrides(t *testing.T) {
     ]`) {
 		t.Fatalf("ensure after a newer image: %d %s", code, out)
 	}
-	if st, _ := (agentstore.Store{Root: cfg.OrcaDir}).ReadState(); !st.FollowImage || orcaCurrent(t, cfg) != "2.0.0" {
+	if st, _ := cfg.installStore(cfg.OrcaDir, "orca").ReadState(); !st.FollowImage || orcaCurrent(t, cfg) != "2.0.0" {
 		t.Errorf("state %+v, current %q", st, orcaCurrent(t, cfg))
 	}
 }
@@ -194,6 +194,7 @@ func TestOrcaOverrideWaitsWhileOff(t *testing.T) {
 	if pin, _ := orcaState(t, cfg); pin["current"] != "2.0.0" {
 		t.Errorf("pin %v", pin)
 	}
+	cfg.OrcaDir = t.TempDir() // Restore without the install volume.
 	// The broker runs berth orca install when Orca is switched on.
 	out, errOut, code := run(t, cfg, "orca", "install", "--json")
 	if code != 0 || orcaCurrent(t, cfg) != "2.0.0" {

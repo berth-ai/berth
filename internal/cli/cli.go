@@ -222,7 +222,7 @@ func Run(ctx context.Context, cfg Config, args []string, stdout, stderr io.Write
 	if cfg.Smoke == nil {
 		cfg.Smoke = smoke.Checker{Runner: cfg.Runner, Timeout: 2 * time.Minute}.Check
 	}
-	a := &app{cfg: cfg, store: agentstore.Store{Root: cfg.AgentsDir}}
+	a := &app{cfg: cfg, store: cfg.installStore(cfg.AgentsDir, "agents")}
 	a.p = output.Printer{JSON: wantsJSON(args), Stdout: stdout, Stderr: stderr}
 	if len(args) == 0 {
 		writeUsage(stderr)
@@ -344,4 +344,13 @@ func hashOrNone(v *status.VersionView) string {
 		return "none"
 	}
 	return v.Hash
+}
+
+// installStore keeps version choices in berth-config across install volume replacements.
+func (cfg Config) installStore(root, name string) agentstore.Store {
+	s := agentstore.Store{Root: root}
+	if cfg.ConfigDir != "" {
+		s.StatePath = filepath.Join(cfg.ConfigDir, "versions", name+".json")
+	}
+	return s
 }

@@ -40,7 +40,7 @@ func (a *app) orcaStore() agentstore.Store {
 	if a.orcaPin() == nil {
 		return agentstore.Store{}
 	}
-	return agentstore.Store{Root: a.cfg.OrcaDir}
+	return a.cfg.installStore(a.cfg.OrcaDir, "orca")
 }
 
 func (a *app) orcaOn() bool { return a.orcaStore().Root != "" }
@@ -55,7 +55,7 @@ func (a *app) orcaImage() string {
 
 func (a *app) orcaInstaller(pin *orcastore.Pin) orcastore.Installer {
 	return orcastore.Installer{
-		Store: agentstore.Store{Root: a.cfg.OrcaDir}, Pin: pin, Arch: a.arch(), Releases: a.cfg.OrcaReleases,
+		Store: a.cfg.installStore(a.cfg.OrcaDir, "orca"), Pin: pin, Arch: a.arch(), Releases: a.cfg.OrcaReleases,
 		Runner: a.cfg.Runner, DpkgDeb: a.cfg.DpkgDeb, Root: a.cfg.Agent != nil, Now: a.cfg.Now, Logf: a.p.Logf,
 	}
 }
