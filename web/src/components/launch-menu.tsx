@@ -14,23 +14,27 @@ import {
  * nothing for a shell. */
 export function LaunchMenu({
   label,
+  text = "Launch",
+  onOpenChange,
   agents,
   disabled,
   onLaunch,
 }: {
   label: string;
+  text?: string;
+  onOpenChange?: (open: boolean) => void;
   agents: AgentPackage[];
   disabled?: boolean;
   onLaunch: (agent?: string) => void;
 }) {
   return (
-    <DropdownMenu>
+    <DropdownMenu onOpenChange={onOpenChange}>
       <DropdownMenuTrigger
         disabled={disabled}
         render={<Button variant="outline" size="sm" aria-label={label} />}
       >
         <Play aria-hidden className="size-3.25" strokeWidth={1.6} />
-        Launch
+        {text}
         <ChevronDown aria-hidden className="size-3.25" strokeWidth={1.6} />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">

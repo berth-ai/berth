@@ -48,6 +48,33 @@ If the config file becomes unreadable, Berth starts only the panel and
 Forgot the panel login? `docker compose exec berth berth config reset-login`
 deletes it and prints a new setup link.
 
+## Workspaces
+
+In **Workspaces → Add workspace**, enter a repository to preview its folder
+under `/workspaces` and its terminal session. Choose **Edit** to change the
+ref, folder or ID before cloning. **Use existing folder** registers a folder
+in place, even without Git.
+
+Each workspace has one tmux session named `ws-<id>`. **Launch** starts an
+agent or shell. Closing the browser leaves the session running. **Resume**
+reconnects to it and **New window** starts another process. A session ends
+when its last window closes or the workstation stops. Running tells you the
+session exists, not whether an agent is busy.
+
+All workspaces use the same workstation account and share its permissions.
+Workspace assignments supplement resources already available to agents.
+Check the settings views for file placement and trust requirements. Changes
+in **Env** apply to new windows. Restarting the session stops its current
+windows, so save your work first.
+
+Under **Overview → More actions**, **Forget** stops the session, drops the
+workspace settings, variables and assignments, and cleans up managed files.
+The folder and your own files stay. Registering it again creates a fresh
+configuration because Berth removed the old one. **Delete folder** also
+permanently removes the folder, including uncommitted work. If cleanup is
+incomplete, inspect the reported paths under the host's workspace directory
+(`./workspaces` by default) and save anything you need before removing leftovers.
+
 ## Updates
 
 The image pins a version of every agent CLI, MCP server and base tool. Berth

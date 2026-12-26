@@ -13,12 +13,11 @@ import {
 } from "@/api/queries";
 import { verb } from "@/api/request";
 import type { AgentPackage, ServiceStatus, Status } from "@/api/types";
-import { launchIn } from "@/api/workspaces";
 import { BusyButton } from "@/components/busy-button";
 import { EmptyState } from "@/components/empty-state";
 import { InlineAlert } from "@/components/inline-alert";
 import { JobsTable } from "@/components/jobs-table";
-import { LaunchMenu } from "@/components/launch-menu";
+import { WorkspaceActions } from "@/components/workspace-actions";
 import { LoadingRows } from "@/components/loading";
 import { LogText } from "@/components/log-viewer";
 import { CardGrid, Page, PageHeader } from "@/components/page";
@@ -40,7 +39,12 @@ import { useTitle } from "@/lib/use-title";
 import { agentSlug, cardStatus, signInSummary } from "./agents-logic";
 import { healthRows, healthSummary, setupSteps, troubled } from "./overview-logic";
 import { SessionBadge } from "./workspaces";
-import { gitSummary, launchAgents, workspaceRows } from "./workspaces-logic";
+import {
+  gitSummary,
+  prioritizeRunning,
+  type WorkspaceRow,
+  workspaceRows,
+} from "./workspaces-logic";
 
 /** WORKSPACES is how many workspaces the Overview lists before "All". */
 const WORKSPACES = 6;
@@ -137,7 +141,11 @@ function WorkspacesCard({ status }: { status: Status | undefined }) {
   const states = useWorkspaceStatus();
   const navigate = useNavigate();
   const rows = config.data ? workspaceRows(config.data.config) : null;
-  const agents = launchAgents(status?.packages ?? []);
+
+  // Keep the menu trigger mounted through background status polls.
+  const [pinned, setPinned] = useState<WorkspaceRow[] | null>(null);
+  const visible =
+    pinned ?? prioritizeRunning(rows ?? [], states.data?.workspaces ?? {}).slice(0, WORKSPACES);
   const more = rows ? rows.length - WORKSPACES : 0;
   return (
     <PanelCard
@@ -163,7 +171,7 @@ function WorkspacesCard({ status }: { status: Status | undefined }) {
             </TableRow>
           </TableHeader>
           <TableBody>
-            {rows.slice(0, WORKSPACES).map(({ id }) => {
+            {visible.map(({ id }) => {
               const st = states.data?.workspaces[id];
               return (
                 <TableRow key={id}>
@@ -183,19 +191,17 @@ function WorkspacesCard({ status }: { status: Status | undefined }) {
                     <SessionBadge st={st} />
                   </TableCell>
                   <TableCell>
-                    <div className="flex justify-end">
-                      <LaunchMenu
-                        label={`Launch in ${id}`}
-                        agents={agents}
-                        disabled={st?.exists === false}
-                        onLaunch={(agent) =>
-                          void launchIn(id, agent).then((ok) => {
-                            if (ok)
-                              void navigate({
-                                to: "/workspaces/$id",
-                                params: { id },
-                                search: { tab: "terminal" },
-                              });
+                    <div className="flex flex-wrap gap-2 justify-end">
+                      <WorkspaceActions
+                        id={id}
+                        state={st}
+                        status={status}
+                        onMenuChange={(open) => setPinned(open ? visible : null)}
+                        openTerminal={() =>
+                          void navigate({
+                            to: "/workspaces/$id",
+                            params: { id },
+                            search: { tab: "terminal" },
                           })
                         }
                       />

@@ -747,6 +747,78 @@ test("a registry agent is added, gets a sign-in and is removed", async ({ page }
   expect(problems).toEqual([]);
 });
 
+test("Overview keeps a workspace menu focused during a status poll", async ({ page }) => {
+  const problems = await watch(page);
+  const ids = Array.from("abcdefg", (letter) => "project-" + letter);
+  await page.route("**/api/verbs/config.get", async (route) => {
+    const response = await route.fetch();
+    const data = await response.json();
+    data.config.workspaces = Object.fromEntries(ids.map((id) => [id, { path: id, repo: "" }]));
+    await route.fulfill({ response, json: data });
+  });
+  let running = false;
+  await page.route("**/api/verbs/workspaces.status", async (route) => {
+    const workspaces = Object.fromEntries(
+      ids.map((id) => [id, { exists: true, session: running && id === "project-g" }]),
+    );
+    await route.fulfill({ json: { workspaces } });
+  });
+  await signIn(page);
+  await expect(page.getByRole("link", { name: "All workspaces (7)" })).toBeVisible();
+  const trigger = page.getByRole("button", { name: "Launch in project-f" });
+  await trigger.press("Enter");
+  const shell = page.getByRole("menuitem", { name: "Shell" });
+  await shell.focus();
+  running = true;
+  await page.waitForResponse((r) => r.url().endsWith("/workspaces.status"));
+  await expect(shell).toBeFocused();
+  await expect(trigger).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("button", { name: "Resume project-g" })).toBeVisible();
+  await expect(trigger).toHaveCount(0);
+  expect(problems).toEqual([]);
+});
+
+test("workspace dialogs keep long cleanup reports reachable on a short screen", async ({
+  page,
+}) => {
+  const problems = await watch(page);
+  await signIn(page);
+  await page.goto(NORMAL + "/#/workspaces");
+  await page.getByRole("button", { name: "Add workspace" }).click();
+  const add = page.getByRole("dialog", { name: "Add a workspace" });
+  await add.getByLabel("Repository").fill("acme/cleanup");
+  await page.setViewportSize({ width: 375, height: 420 });
+  await add.getByText("Edit").click();
+  await expect(add).toBeInViewport({ ratio: 1 });
+  await add.getByRole("button", { name: "Clone", exact: true }).click();
+  await page.getByRole("button", { name: "More actions for acme-cleanup" }).click();
+  await page.getByRole("menuitem", { name: "Delete folder" }).click();
+  const dialog = page.getByRole("dialog", { name: /Delete the folder/ });
+  await dialog.getByLabel(/Type .* to confirm/).fill("github.com/acme/cleanup");
+  await page.route("**/api/jobs/*", async (route) => {
+    const response = await route.fetch();
+    const data = await response.json();
+    if (data.job?.verb === "workspaces.forget" && data.job.state === "succeeded") {
+      data.job.state = "failed";
+      data.job.result = {
+        error: {
+          code: "delete_incomplete",
+          message: "Cleanup incomplete",
+          left: Array.from({ length: 50 }, (_, i) => "locked/file-" + i),
+        },
+      };
+    }
+    await route.fulfill({ response, json: data });
+  });
+  await dialog.getByRole("button", { name: "Delete folder" }).click();
+  await expect(dialog.getByText("locked/file-49")).toBeAttached();
+  await expect(dialog).toBeInViewport({ ratio: 1 });
+  await dialog.getByRole("button", { name: "Done" }).click();
+  await expect(h1(page, "Workspaces")).toBeVisible();
+  expect(problems).toEqual([]);
+});
+
 test("a workspace is cloned, launched and forgotten", async ({ page }) => {
   const problems = await watch(page);
   await signIn(page);
@@ -755,11 +827,14 @@ test("a workspace is cloned, launched and forgotten", async ({ page }) => {
 
   // Toasts are role=dialog too, so dialogs are found by name.
   const add = page.getByRole("dialog", { name: "Add a workspace" });
-  await page.getByRole("button", { name: "Add workspace" }).first().click();
+  await page.getByRole("button", { name: "Add workspace" }).click();
   await add.getByLabel("Repository").fill("acme/private");
   await add.getByRole("button", { name: "Clone", exact: true }).click();
   await expect(add.getByText(/Repository not found, or it is private\./)).toBeVisible();
   await add.getByLabel("Repository").fill("acme/api");
+  await expect(add.getByText("/workspaces/github.com/acme/api")).toBeVisible();
+  await expect(add.getByText("ws-acme-api")).toBeVisible();
+  await add.getByText("Edit").click();
   await expect(add.getByLabel("Folder")).toHaveValue("github.com/acme/api");
   await expect(add.getByLabel("Id")).toHaveValue("acme-api");
   await add.getByRole("button", { name: "Clone", exact: true }).click();
@@ -768,6 +843,58 @@ test("a workspace is cloned, launched and forgotten", async ({ page }) => {
   await expect(h1(page, "acme-api")).toBeVisible();
   await expect(page.getByText("main · 2 changes")).toBeVisible();
   await expect(page.getByText("ws-acme-api")).toBeVisible();
+
+  for (const width of [320, 375, 768, 1280]) {
+    await page.setViewportSize({ width, height: 800 });
+    const selector = page.getByRole("combobox", { name: "Workspace view" });
+    for (const label of [
+      "Overview",
+      "Terminal",
+      "Skills",
+      "Subagents",
+      "MCP",
+      "Env",
+      "Instructions",
+    ]) {
+      if (width < 640) {
+        await selector.focus();
+        await expect(selector).toBeFocused();
+        await page.keyboard.press("Enter");
+        await page.getByRole("option", { name: label, exact: true }).click();
+        await expect(selector).toContainText(label);
+      } else {
+        const buttons = page.getByLabel("Workspace view").getByRole("button");
+        const button = buttons.filter({ hasText: label });
+        await button.focus();
+        await expect(button).toBeFocused();
+        await page.keyboard.press("Space");
+        await expect(button).toHaveAttribute("aria-pressed", "true");
+        expect(
+          await buttons.evaluateAll((nodes) =>
+            nodes.every(
+              (n, i) =>
+                n.scrollWidth <= n.clientWidth &&
+                (!i ||
+                  nodes[i - 1]!.getBoundingClientRect().right <= n.getBoundingClientRect().left),
+            ),
+          ),
+        ).toBe(true);
+      }
+    }
+    await expect(page).toHaveURL(/tab=instructions/);
+  }
+  await page.reload();
+  await expect(page.getByRole("button", { name: "Instructions", exact: true })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await page.goBack();
+  await expect(h1(page, "Workspaces")).toBeVisible();
+  await page.goto(NORMAL + "/#/workspaces/acme-api?tab=invalid");
+  await expect(page.getByRole("button", { name: "Overview", exact: true })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
 
   // Launching an agent opens the Terminal tab on the workspace's session.
   await page.getByRole("button", { name: "Launch in acme-api" }).click();
@@ -785,12 +912,48 @@ test("a workspace is cloned, launched and forgotten", async ({ page }) => {
   const row = page.getByRole("row").filter({ hasText: "acme-api" });
   await expect(row.getByText("main · 2 changes")).toBeVisible();
   await expect(row.getByText("Running")).toBeVisible();
+  let launches = 0;
+  page.on("request", (r) => {
+    if (r.url().endsWith("/workspaces.launch")) launches++;
+  });
+  await row.getByRole("button", { name: "Resume acme-api" }).click();
+  const windows = page.getByRole("list", { name: "Windows" }).getByRole("listitem");
+  await expect(windows).toHaveCount(1);
+  expect(launches).toBe(0);
+  await page.getByRole("button", { name: "New window in acme-api" }).click();
+  await page.getByRole("menuitem", { name: "Shell" }).click();
+  await expect(windows).toHaveCount(2);
+  expect(launches).toBe(1);
+  await page.goBack();
   await row.getByRole("button", { name: "Manage" }).click();
-  await page.getByRole("button", { name: "Forget", exact: true }).click();
+  const menu = page.getByRole("button", { name: /More actions for/ });
+  await menu.click();
+  await page.getByRole("menuitem", { name: "Delete folder" }).click();
+  await page.getByRole("button", { name: "Cancel" }).click();
+  await expect(menu).toBeFocused();
+  await menu.click();
+  await page.getByRole("menuitem", { name: "Forget", exact: true }).click();
   await page.getByRole("alertdialog").getByRole("button", { name: "Forget" }).click();
   await expect(page.getByText(/acme-api forgotten; its folder stays\./)).toBeVisible();
   await expect(h1(page, "Workspaces")).toBeVisible();
   await expect(page.getByText(/No workspaces yet\./)).toBeVisible();
+  expect(problems).toEqual([]);
+});
+
+test("adopt an existing non-Git workspace and forget it", async ({ page }) => {
+  const problems = await watch(page);
+  await signIn(page);
+  await page.goto(NORMAL + "/#/workspaces");
+  await page.getByRole("button", { name: "Add workspace" }).click();
+  const dialog = page.getByRole("dialog", { name: "Add a workspace" });
+  await dialog.getByText("Use existing folder").click();
+  await dialog.getByRole("radio", { name: "scratch" }).check();
+  await dialog.getByRole("button", { name: "Add workspace" }).click();
+  await expect(h1(page, "scratch")).toBeVisible();
+  await page.getByRole("button", { name: "More actions for scratch" }).click();
+  await page.getByRole("menuitem", { name: "Forget" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Forget" }).click();
+  await expect(page.getByText(/No workspaces yet/)).toBeVisible();
   expect(problems).toEqual([]);
 });
 
@@ -800,7 +963,7 @@ test("skills and MCP servers are attached to a workspace", async ({ page }) => {
 
   // A cloned workspace (its .mcp.json is tracked by git in the fake).
   await page.goto(`${NORMAL}/#/workspaces`);
-  await page.getByRole("button", { name: "Add workspace" }).first().click();
+  await page.getByRole("button", { name: "Add workspace" }).click();
   const addWs = page.getByRole("dialog", { name: "Add a workspace" });
   await addWs.getByLabel("Repository").fill("acme/api");
   await addWs.getByRole("button", { name: "Clone", exact: true }).click();
@@ -872,7 +1035,8 @@ test("skills and MCP servers are attached to a workspace", async ({ page }) => {
 
   // Forget drops every reference; then remove the source.
   await page.goto(`${NORMAL}/#/workspaces/acme-api`);
-  await page.getByRole("button", { name: "Forget", exact: true }).click();
+  await page.getByRole("button", { name: /More actions for/ }).click();
+  await page.getByRole("menuitem", { name: "Forget", exact: true }).click();
   await page.getByRole("alertdialog").getByRole("button", { name: "Forget" }).click();
   await expect(page.getByText(/acme-api forgotten; its folder stays\./)).toBeVisible();
   await page.goto(`${NORMAL}/#/mcp`);
@@ -899,7 +1063,7 @@ test("a subagent source is added and attached to an agent and a workspace", asyn
   const problems = await watch(page);
   await signIn(page);
   await page.goto(`${NORMAL}/#/workspaces`);
-  await page.getByRole("button", { name: "Add workspace" }).first().click();
+  await page.getByRole("button", { name: "Add workspace" }).click();
   const addWs = page.getByRole("dialog", { name: "Add a workspace" });
   await addWs.getByLabel("Repository").fill("acme/web");
   await addWs.getByRole("button", { name: "Clone", exact: true }).click();
@@ -950,7 +1114,8 @@ test("a subagent source is added and attached to an agent and a workspace", asyn
 
   // Forget the workspace, then remove the source, typing its id.
   await page.goto(`${NORMAL}/#/workspaces/acme-web`);
-  await page.getByRole("button", { name: "Forget", exact: true }).click();
+  await page.getByRole("button", { name: /More actions for/ }).click();
+  await page.getByRole("menuitem", { name: "Forget", exact: true }).click();
   await page.getByRole("alertdialog").getByRole("button", { name: "Forget" }).click();
   await expect(page.getByText(/acme-web forgotten; its folder stays\./)).toBeVisible();
   await page.goto(`${NORMAL}/#/subagents/acme-agents`);
@@ -966,7 +1131,7 @@ test("a workspace's instructions are edited and shared, and its env is set", asy
   const problems = await watch(page);
   await signIn(page);
   await page.goto(`${NORMAL}/#/workspaces`);
-  await page.getByRole("button", { name: "Add workspace" }).first().click();
+  await page.getByRole("button", { name: "Add workspace" }).click();
   const add = page.getByRole("dialog", { name: "Add a workspace" });
   await add.getByLabel("Repository").fill("acme/api");
   await add.getByRole("button", { name: "Clone", exact: true }).click();
@@ -1012,6 +1177,9 @@ test("a workspace's instructions are edited and shared, and its env is set", asy
   const secret = page.getByRole("row").filter({ hasText: "STRIPE_KEY" });
   await expect(secret.getByText("Set", { exact: true })).toBeVisible();
   await expect(page.getByText("sk_test_123")).toHaveCount(0);
+  await page.getByRole("button", { name: "Overview", exact: true }).click();
+  await expect(page.getByText("sk_test_123")).toHaveCount(0);
+  await page.getByRole("link", { name: "Env: 2" }).click();
   await secret.getByRole("button", { name: "Clear STRIPE_KEY" }).click();
   await page.getByRole("alertdialog").getByRole("button", { name: "Clear" }).click();
   await expect(secret.getByText(/Not set/)).toBeVisible();
@@ -1050,7 +1218,7 @@ test("Orca is switched on and pairs a phone", async ({ page }) => {
   // Sync now.
   await page.goto(`${NORMAL}/#/workspaces`);
   const add = page.getByRole("dialog", { name: "Add a workspace" });
-  await page.getByRole("button", { name: "Add workspace" }).first().click();
+  await page.getByRole("button", { name: "Add workspace" }).click();
   await add.getByLabel("Repository").fill("acme/web");
   await add.getByRole("button", { name: "Clone", exact: true }).click();
   await expect(h1(page, "acme-web")).toBeVisible();

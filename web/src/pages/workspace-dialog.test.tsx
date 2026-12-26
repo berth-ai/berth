@@ -51,6 +51,7 @@ describe("AddWorkspaceDialog", () => {
   it("derives the folder from the repository and the id from the folder", () => {
     dialog();
     type("Repository", "octocat/Hello-World");
+    fireEvent.click(screen.getByText("Edit"));
     expect(field("Folder").value).toBe("github.com/octocat/Hello-World");
     expect(field("Id").value).toBe("octocat-hello-world");
     type("Folder", "demo/hello");
@@ -66,6 +67,7 @@ describe("AddWorkspaceDialog", () => {
     const onAdded = vi.fn();
     dialog({ onAdded });
     type("Repository", "acme/web");
+    fireEvent.click(screen.getByText("Edit"));
     type("Ref", " v2 ");
     fireEvent.click(screen.getByRole("button", { name: "Clone" }));
     await vi.waitFor(() => expect(onAdded).toHaveBeenCalledWith("acme-web"));
@@ -86,6 +88,7 @@ describe("AddWorkspaceDialog", () => {
     const { runJob } = await import("@/api/run-job");
     dialog();
     type("Repository", "http://example.com/a/b");
+    fireEvent.click(screen.getByText("Edit"));
     type("Folder", "acme");
     type("Id", "api");
     fireEvent.click(screen.getByRole("button", { name: "Clone" }));
@@ -111,6 +114,7 @@ describe("AddWorkspaceDialog", () => {
     const onAdded = vi.fn();
     dialog({ onAdded });
     type("Repository", "acme/web");
+    fireEvent.click(screen.getByText("Edit"));
     type("Ref", "v9");
     fireEvent.click(screen.getByRole("button", { name: "Clone" }));
     expect(await screen.findByText("Ref v9 not found in that repository")).toBeTruthy();
@@ -123,7 +127,7 @@ describe("AddWorkspaceDialog", () => {
     vi.mocked(runJob).mockResolvedValue(job("succeeded", { id: "vendor-tool", writable: true }));
     const onAdded = vi.fn();
     dialog({ onAdded });
-    fireEvent.click(screen.getByRole("button", { name: "Adopt a folder" }));
+    fireEvent.click(screen.getByRole("button", { name: "Use existing folder" }));
     fireEvent.click(screen.getByRole("button", { name: "Add workspace" }));
     expect(await screen.findByText("Choose a folder.")).toBeTruthy();
     fireEvent.click(screen.getByRole("radio", { name: /vendor\/tool/ }));
@@ -136,4 +140,36 @@ describe("AddWorkspaceDialog", () => {
       expect.any(Function),
     );
   });
+});
+
+it("previews defaults and keeps edits across a private repository retry", async () => {
+  const { runJob } = await import("@/api/run-job");
+  vi.mocked(runJob).mockResolvedValueOnce(
+    job("failed", { error: { code: "private", message: "Private repository" } }),
+  );
+  dialog();
+  type("Repository", "acme/web");
+  expect(screen.getByText("/workspaces/github.com/acme/web")).toBeTruthy();
+  expect(screen.getByText("ws-acme-web")).toBeTruthy();
+  expect(screen.queryByLabelText("Folder")).toBeNull();
+  fireEvent.click(screen.getByText("Edit"));
+  type("Folder", "other");
+  type("Id", "custom");
+  fireEvent.click(screen.getByText("Clone"));
+  await screen.findByText("Private repository");
+  type("Repository", "acme/api");
+  expect(field("Folder").value).toBe("other");
+  expect(field("Id").value).toBe("custom");
+});
+
+it("reveals and focuses a generated ID collision", async () => {
+  dialog({
+    config: {
+      workspaces: { "acme-web": { path: "a" }, "github-com-acme-web": { path: "b" } },
+    } as unknown as Config,
+  });
+  type("Repository", "acme/web");
+  fireEvent.click(screen.getByText("Clone"));
+  await screen.findByText(/A workspace named github-com-acme-web/);
+  expect(document.activeElement).toBe(field("Id"));
 });

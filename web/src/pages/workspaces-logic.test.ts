@@ -12,6 +12,7 @@ import {
   parseWorkspaceTab,
   terminalPath,
   workspaceRows,
+  prioritizeRunning,
 } from "./workspaces-logic";
 
 const cfg = {
@@ -179,4 +180,21 @@ describe("orcaView", () => {
     });
     expect(orcaView(st(undefined), "api").state).toBe("not_in_orca");
   });
+});
+
+it("surfaces running projects before the six-row cutoff without changing list order", () => {
+  const rows = Array.from("abcdefg", (id) => ({ id, ws: { path: id, repo: "" } }));
+  const run = state({ session: true });
+  const states = { g: run, b: { ...run, unknown: true }, a: state() };
+  expect(
+    prioritizeRunning(rows, states)
+      .map((r) => r.id)
+      .join(""),
+  ).toBe("gabcdef");
+  expect(
+    prioritizeRunning(rows, { ...states, c: run })
+      .map((r) => r.id)
+      .join(""),
+  ).toBe("cgabdef");
+  expect(rows.map((r) => r.id).join("")).toBe("abcdefg");
 });

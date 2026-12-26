@@ -1,4 +1,4 @@
-import { useId, useState } from "react";
+import { useId, useState, useLayoutEffect } from "react";
 import { refreshWorkspaces, useCandidates } from "@/api/queries";
 import { runJob } from "@/api/run-job";
 import type { Config, Job } from "@/api/types";
@@ -20,13 +20,13 @@ import { Input } from "@/components/ui/input";
 import { errorText } from "@/lib/errors";
 import { notify } from "@/lib/notify";
 import { normalizeRepo, refError, repoError } from "./skills-logic";
-import { defaultId, defaultPath, folderError, idError } from "./workspaces-logic";
+import { sessionName, defaultId, defaultPath, folderError, idError } from "./workspaces-logic";
 
 type Tab = "clone" | "adopt";
 type Field = "repo" | "ref" | "path" | "id";
 type Errors = Partial<Record<Field | "form", string>>;
 
-const FIELDS: readonly string[] = ["repo", "ref", "path", "id"];
+const FIELDS: readonly Field[] = ["repo", "ref", "path", "id"];
 
 /** AddWorkspaceDialog clones a repository into /workspaces or adopts a
  * folder already there. The folder follows the repository, and the id the
@@ -41,6 +41,7 @@ export function AddWorkspaceDialog({
   onAdded: (id: string) => void;
 }) {
   const [tab, setTab] = useState<Tab>("clone");
+  const [editing, setEditing] = useState(false);
   const [repo, setRepo] = useState("");
   const [ref, setRef] = useState("");
   const [path, setPath] = useState<string | null>(null);
@@ -55,6 +56,13 @@ export function AddWorkspaceDialog({
   const folder = tab === "clone" ? (path ?? defaultPath(normalizeRepo(repo))) : picked;
   const wsId = id ?? defaultId(folder, config);
   const rows = candidates.data?.candidates ?? [];
+
+  const expanded = editing || Boolean(errors.ref || errors.path || errors.id);
+  const invalid = FIELDS.find((key) => errors[key]);
+  const focusId = invalid ? ids[invalid] : undefined;
+  useLayoutEffect(() => {
+    if (focusId) document.getElementById(focusId)?.focus();
+  }, [errors, focusId]);
 
   const submit = async () => {
     const e: Errors = {
@@ -81,7 +89,7 @@ export function AddWorkspaceDialog({
     if (!finished) return;
     if (finished.state !== "succeeded") {
       const err = finished.result?.error;
-      const key = err?.field && FIELDS.includes(err.field) ? (err.field as Field) : "form";
+      const key = FIELDS.find((field) => field === err?.field) ?? "form";
       setErrors({ [key]: err?.message ?? "The job failed; open Activity for its log." });
       return;
     }
@@ -109,7 +117,7 @@ export function AddWorkspaceDialog({
 
   return (
     <Dialog open onOpenChange={(open) => (open || busy ? undefined : onClose())}>
-      <DialogContent className="sm:max-w-xl">
+      <DialogContent className="max-h-[calc(100dvh-2rem)] grid-cols-1 overflow-y-auto wrap-anywhere sm:max-w-xl">
         <DialogHeader>
           <DialogTitle>Add a workspace</DialogTitle>
         </DialogHeader>
@@ -118,13 +126,14 @@ export function AddWorkspaceDialog({
           value={tab}
           className="w-full"
           onChange={(t) => {
+            if (busy) return;
             setTab(t);
             setErrors({});
             setId(null);
           }}
           options={[
-            { value: "clone", label: "Clone a repository" },
-            { value: "adopt", label: "Adopt a folder" },
+            { value: "clone", label: "Clone repo" },
+            { value: "adopt", label: "Use existing folder" },
           ]}
         />
         {tab === "clone" ? (
@@ -137,25 +146,58 @@ export function AddWorkspaceDialog({
             >
               {input("repo", repo, setRepo)}
             </FormField>
-            <FormField
-              id={ids.ref}
-              label="Ref"
-              hint="A branch, tag or commit; empty clones the default branch."
-              error={errors.ref}
-            >
-              {input("ref", ref, setRef, "main")}
-            </FormField>
-            <FormField
-              id={ids.path}
-              label="Folder"
-              hint="Inside /workspaces. Berth creates it; it must not exist yet."
-              error={errors.path}
-            >
-              {input("path", folder, setPath)}
-            </FormField>
+            {expanded ? (
+              <>
+                <FormField
+                  id={ids.ref}
+                  label="Ref"
+                  hint="A branch, tag or commit; empty clones the default branch."
+                  error={errors.ref}
+                >
+                  {input("ref", ref, setRef, "main")}
+                </FormField>
+                <FormField
+                  id={ids.path}
+                  label="Folder"
+                  hint="Inside /workspaces. Berth creates it; it must not exist yet."
+                  error={errors.path}
+                >
+                  {input("path", folder, setPath)}
+                </FormField>
+              </>
+            ) : (
+              <div className="flex items-start gap-2">
+                <div aria-live="polite" className="min-w-0 flex-1 wrap-anywhere text-fg-muted">
+                  {folder ? (
+                    <>
+                      <div>
+                        Folder <span className="font-mono text-xs">/workspaces/{folder}</span>
+                      </div>
+                      <div>
+                        Session{" "}
+                        <span className="font-mono text-xs">{sessionName(wsId || "…")}</span>
+                      </div>
+                    </>
+                  ) : (
+                    "Enter a repository to preview the folder and session."
+                  )}
+                </div>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={busy}
+                  onClick={() => setEditing(true)}
+                >
+                  Edit
+                </Button>
+              </div>
+            )}
           </>
         ) : (
           <div className="flex flex-col gap-1.5">
+            <p className="text-fg-secondary">
+              Choose a folder in /workspaces. Its files stay in place.
+            </p>
             <span id={ids.list} className="font-medium">
               Folder
             </span>
@@ -168,6 +210,8 @@ export function AddWorkspaceDialog({
             ) : rows.length ? (
               <div
                 role="radiogroup"
+                id={ids.path}
+                tabIndex={-1}
                 aria-labelledby={ids.list}
                 className="flex max-h-64 flex-col overflow-y-auto rounded-md border border-line-control"
               >
@@ -201,14 +245,16 @@ export function AddWorkspaceDialog({
             {errors.path ? <p className="text-xs text-bad">{errors.path}</p> : null}
           </div>
         )}
-        <FormField
-          id={ids.id}
-          label="Id"
-          hint={`Names the workspace and its terminal session, ws-${wsId || "…"}.`}
-          error={errors.id}
-        >
-          {input("id", wsId, setId)}
-        </FormField>
+        {tab === "adopt" || expanded ? (
+          <FormField
+            id={ids.id}
+            label="Id"
+            hint={`Names the workspace and its terminal session, ws-${wsId || "…"}.`}
+            error={errors.id}
+          >
+            {input("id", wsId, setId)}
+          </FormField>
+        ) : null}
         {errors.form ? <InlineAlert tone="bad">{errors.form}</InlineAlert> : null}
         {job?.log ? <LogViewer text={job.log} truncated={job.log_truncated} /> : null}
         <DialogFooter>

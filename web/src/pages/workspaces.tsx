@@ -3,9 +3,8 @@ import { Plus } from "lucide-react";
 import { useState } from "react";
 import { useConfig, useStatus, useWorkspaceStatus } from "@/api/queries";
 import type { WorkspaceState } from "@/api/types";
-import { launchIn } from "@/api/workspaces";
 import { EmptyState } from "@/components/empty-state";
-import { LaunchMenu } from "@/components/launch-menu";
+import { WorkspaceActions } from "@/components/workspace-actions";
 import { LoadingRows } from "@/components/loading";
 import { Page, PageHeader } from "@/components/page";
 import { PanelCard } from "@/components/panel-card";
@@ -23,7 +22,7 @@ import { count } from "@/lib/format";
 import { rowClick } from "@/lib/row-click";
 import { useTitle } from "@/lib/use-title";
 import { AddWorkspaceDialog } from "./workspace-dialog";
-import { gitSummary, launchAgents, workspaceRows } from "./workspaces-logic";
+import { gitSummary, workspaceRows } from "./workspaces-logic";
 
 /** SessionBadge says, in words, whether a workspace's session runs. */
 export function SessionBadge({ st }: { st: WorkspaceState | undefined }) {
@@ -46,7 +45,7 @@ export function WorkspacesPage() {
   const navigate = useNavigate();
   const [adding, setAdding] = useState(false);
   const rows = config.data ? workspaceRows(config.data.config) : null;
-  const agents = launchAgents(status.data?.packages ?? []);
+
   const open = (id: string, terminal = false) =>
     void navigate({
       to: "/workspaces/$id",
@@ -59,9 +58,11 @@ export function WorkspacesPage() {
         title="Workspaces"
         description="Projects in /workspaces: launch agents in them and open their terminal."
         actions={
-          <Button onClick={() => setAdding(true)}>
-            <Plus aria-hidden /> Add workspace
-          </Button>
+          rows?.length ? (
+            <Button onClick={() => setAdding(true)}>
+              <Plus aria-hidden /> Add workspace
+            </Button>
+          ) : null
         }
       />
       <PanelCard>
@@ -99,16 +100,19 @@ export function WorkspacesPage() {
                       <SessionBadge st={st} />
                     </TableCell>
                     <TableCell>
-                      <div className="flex justify-end gap-2">
-                        <LaunchMenu
-                          label={`Launch in ${id}`}
-                          agents={agents}
-                          disabled={st?.exists === false}
-                          onLaunch={(agent) =>
-                            void launchIn(id, agent).then((ok) => ok && open(id, true))
-                          }
+                      <div className="flex flex-wrap gap-2 justify-end">
+                        <WorkspaceActions
+                          id={id}
+                          state={st}
+                          status={status.data}
+                          openTerminal={() => open(id, true)}
                         />
-                        <Button variant="outline" size="sm" onClick={() => open(id)}>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          aria-label={`Manage ${id}`}
+                          onClick={() => open(id)}
+                        >
                           Manage
                         </Button>
                       </div>

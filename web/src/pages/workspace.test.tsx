@@ -1,12 +1,27 @@
+import type { Config } from "@/api/types";
+import { workspaceSummary } from "./workspaces-logic";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Job } from "@/api/types";
-import { DeleteFolderDialog } from "./workspace";
+import { DeleteFolderDialog, WorkspacePage } from "./workspace";
 
+const navigate = vi.fn();
+vi.mock("@tanstack/react-router", () => ({
+  useNavigate: () => navigate,
+  Link: ({ children }: { children: string }) => <span>{children}</span>,
+}));
+let registered = true;
 vi.mock("@/api/run-job", () => ({ runJob: vi.fn() }));
 vi.mock("@/api/queries", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/api/queries")>()),
   refreshWorkspaces: vi.fn(),
+  useConfig: () => ({
+    data: {
+      config: { frontends: {}, workspaces: registered ? { api: { path: "acme/api" } } : {} },
+    },
+  }),
+  useStatus: () => ({}),
+  useWorkspaceStatus: () => ({}),
 }));
 
 const job = (state: string, result: Job["result"]): Job => ({
@@ -71,8 +86,76 @@ describe("DeleteFolderDialog", () => {
     fireEvent.click(screen.getByRole("button", { name: "Delete folder" }));
     expect(await screen.findByText("acme/api/locked/f")).toBeTruthy();
     expect(screen.getByText(/could not delete everything/)).toBeTruthy();
+    expect(screen.getByText(/on the host/)).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Delete folder" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Done" }));
     expect(onDone).toHaveBeenCalled();
   });
+});
+
+it("summarizes configured assignments without exposing variable values", () => {
+  const source = { attached: { global: {}, local: { workspaces: { api: "link" } } } };
+  const cfg = {
+    skills: { sources: { s: source } },
+    subagents: { sources: {} },
+    mcp: { servers: { off: { enabled: false } }, workspaces: { off: ["api"] } },
+    workspaces: {
+      api: { instructions: { shared: true }, env: { KEY: { secret: true, value: "hidden" } } },
+    },
+  } as unknown as Config;
+  expect(workspaceSummary(cfg, "api")).toEqual({
+    skills: 1,
+    subagents: 0,
+    mcp: 1,
+    instructions: "Shared",
+    env: 1,
+  });
+  expect(workspaceSummary({ ...cfg, skills: undefined }, "api").skills).toBeUndefined();
+});
+
+it.each(["delete_incomplete", "bad_output"])(
+  "keeps the path through a config refresh after %s",
+  async (code) => {
+    const { runJob } = await import("@/api/run-job");
+    vi.mocked(runJob)
+      .mockReset()
+      .mockResolvedValue(
+        job("failed", {
+          error: { code, message: "Cleanup failed", left: ["locked"] },
+        }),
+      );
+    const page = () => <WorkspacePage id="api" tab="overview" onTab={() => {}} />;
+    const { rerender } = render(page());
+    fireEvent.click(screen.getByText("More actions"));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Delete folder" }));
+    fireEvent.change(await screen.findByLabelText("Type acme/api to confirm"), {
+      target: { value: "acme/api" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Delete folder" }));
+    await screen.findByText("locked");
+    registered = false;
+    rerender(page());
+    expect(screen.getByText(/Inspect .*acme\/api/)).toBeTruthy();
+    expect(screen.getByText("locked")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Delete folder" })).toBeNull();
+    fireEvent.click(screen.getByText("Done"));
+    expect(navigate).toHaveBeenCalledWith({ to: "/workspaces" });
+    expect(runJob).toHaveBeenCalledOnce();
+    registered = true;
+  },
+);
+
+it("allows cancellation after an ordinary deletion error", async () => {
+  const { runJob } = await import("@/api/run-job");
+  vi.mocked(runJob)
+    .mockReset()
+    .mockResolvedValue(job("failed", { error: { code: "busy", message: "Try again" } }));
+  const close = vi.fn();
+  render(<DeleteFolderDialog id="api" path="acme/api" onClose={close} onDone={vi.fn()} />);
+  fireEvent.change(confirmField(), { target: { value: "acme/api" } });
+  fireEvent.click(screen.getByRole("button", { name: "Delete folder" }));
+  await screen.findByText("Try again");
+  fireEvent.click(screen.getByText("Cancel"));
+  expect(close).toHaveBeenCalledOnce();
+  expect(runJob).toHaveBeenCalledOnce();
 });

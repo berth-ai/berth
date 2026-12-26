@@ -1,3 +1,4 @@
+import { workspaceSkills } from "./attachments-logic";
 import type { AgentPackage, Config, OrcaStatus, Workspace, WorkspaceState } from "@/api/types";
 import { count, since } from "@/lib/format";
 import { pathError } from "./skills-logic";
@@ -129,4 +130,27 @@ export function orcaView(st: OrcaStatus | undefined, id: string, now = Date.now(
   if (p?.in_orca) return { ...view, state: "in_orca", detail };
   if (p?.error) return { ...view, state: "orca_failed", error: p.error, canSync: true };
   return { ...view, state: "not_in_orca", canSync: true };
+}
+
+export function prioritizeRunning(
+  rows: WorkspaceRow[],
+  states: Record<string, WorkspaceState>,
+): WorkspaceRow[] {
+  const active = (id: string) => Number(!!states[id]?.session && !states[id]?.unknown);
+  return [...rows].sort((a, b) => active(b.id) - active(a.id) || a.id.localeCompare(b.id));
+}
+
+export function workspaceSummary(config: Config, id: string) {
+  const ws = config.workspaces?.[id];
+  const assignments = config.mcp?.workspaces;
+  return {
+    skills: config.skills ? workspaceSkills(config.skills.sources, id).length : undefined,
+    subagents: config.subagents ? workspaceSkills(config.subagents.sources, id).length : undefined,
+    mcp:
+      assignments === undefined
+        ? undefined
+        : Object.values(assignments ?? {}).filter((list) => list?.includes(id)).length,
+    instructions: ws?.instructions?.shared ? "Shared" : "Separate",
+    env: Object.keys(ws?.env ?? {}).length,
+  };
 }
